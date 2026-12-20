@@ -1,6 +1,6 @@
 /* Auto Rickshaw Driver: City Rush
  * Original HTML5 Canvas game. Playgama Bridge v2 is used for platform
- * lifecycle, cloud save, analytics messages and ads. No direct localStorage.
+ * lifecycle, cloud save, analytics messages and ads. Bridge Storage is the save path.
  */
 (function () {
   'use strict';
@@ -35,7 +35,7 @@
     rewardPending: false, rewardGranted: false, rewardOriginalFare: 0,
     lastFrame: 0, cameraX: 0, cameraY: 0, distance: 0
   };
-  const save = { bestFare: 0, totalCoins: 0, bestLevel: 1, completedShifts: 0, soundOn: true };
+  const save = { bestFare: 0, totalCoins: 0, bestLevel: 1, currentLevel: 1, completedShifts: 0, soundOn: true };
   let bridge = null;
   let bridgeReady = false;
   let audioAllowed = true;
@@ -158,6 +158,7 @@
       bestFare: save.bestFare,
       totalCoins: save.totalCoins,
       bestLevel: save.bestLevel,
+      currentLevel: save.currentLevel,
       completedShifts: save.completedShifts,
       soundOn: save.soundOn
     }).then(function () { return true; }).catch(function () { return false; });
@@ -169,6 +170,8 @@
         save.bestFare = Number(data.bestFare) || 0;
         save.totalCoins = Number(data.totalCoins) || 0;
         save.bestLevel = Number(data.bestLevel) || 1;
+        save.currentLevel = Number(data.currentLevel) || save.bestLevel || 1;
+        game.level = save.currentLevel;
         save.completedShifts = Number(data.completedShifts) || 0;
         if (typeof data.soundOn === 'boolean') soundOn = data.soundOn;
       }
@@ -280,6 +283,7 @@
     }
   }
   function beginShift() {
+    game.level = Math.max(1, save.currentLevel || game.level);
     game.state = 'playing';
     game.time = Math.max(105, 140 - (game.level - 1) * 3);
     game.fare = 0;
@@ -355,6 +359,9 @@
     if (success) {
       save.completedShifts += 1;
       save.bestLevel = Math.max(save.bestLevel, game.level);
+      save.currentLevel = game.level + 1;
+    } else {
+      save.currentLevel = game.level;
     }
     save.bestFare = Math.max(save.bestFare, game.fare);
     save.totalCoins += game.shiftCoins;
@@ -565,14 +572,14 @@
   function drawRoads() {
     ctx.fillStyle = '#65836a';
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-    for (let gx = 0; gx < 4; gx++) {
-      for (let gy = 0; gy < 4; gy++) {
-        const left = gx === 0 ? 80 : WORLD.roads[gx - 1] + 90;
-        const right = gx === 3 ? WORLD.width - 80 : WORLD.roads[gx] - 90;
-        const top = gy === 0 ? 80 : WORLD.roads[gy - 1] + 90;
-        const bottom = gy === 3 ? WORLD.height - 80 : WORLD.roads[gy] - 90;
-        const bx = left + 18 + rand(gx * 23 + gy * 7) * 23;
-        const by = top + 18 + rand(gx * 19 + gy * 13) * 22;
+    for (let gx = 1; gx < WORLD.roads.length; gx++) {
+      for (let gy = 1; gy < WORLD.roads.length; gy++) {
+        const left = WORLD.roads[gx - 1] + 90;
+        const right = WORLD.roads[gx] - 90;
+        const top = WORLD.roads[gy - 1] + 90;
+        const bottom = WORLD.roads[gy] - 90;
+        const bx = left + 22 + rand(gx * 23 + gy * 7) * 12;
+        const by = top + 18 + rand(gx * 19 + gy * 13) * 15;
         drawBuilding(bx, by, gx * 41 + gy * 17 + 9);
         drawTree(right - 38, by + 55, gx * 17 + gy * 3 + 23);
         drawTree(bx + 25, bottom - 28, gx * 11 + gy * 29 + 7);
