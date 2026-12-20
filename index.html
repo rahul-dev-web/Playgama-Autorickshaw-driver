@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover,user-scalable=no">
+  <meta name="theme-color" content="#101b20">
+  <meta name="description" content="Drive an auto-rickshaw through a lively Indian city. Pick up passengers, dodge traffic and earn your fare in this quick arcade driving game.">
+  <title>Auto Rickshaw Driver: City Rush</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='7' y='23' width='50' height='26' rx='7' fill='%23f2c84b'/%3E%3Cpath d='M18 23V13h28v10' fill='%231c8c58' stroke='%231c8c58' stroke-width='5'/%3E%3Ccircle cx='19' cy='49' r='6' fill='%23131c20'/%3E%3Ccircle cx='46' cy='49' r='6' fill='%23131c20'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="style.css">
+  <script src="https://bridge.playgama.com/v2/stable/playgama-bridge.js"></script>
+  <script defer src="game.js"></script>
+</head>
+<body>
+  <main id="gameRoot" class="game-root" aria-label="Auto Rickshaw Driver City Rush">
+    <canvas id="gameCanvas" width="1280" height="720" aria-label="Game area"></canvas>
+
+    <header class="hud" id="hud" aria-live="polite">
+      <div class="hud-brand"><span class="brand-mark">AUTO</span><span class="brand-name">CITY RUSH</span></div>
+      <div class="hud-stat"><small>LEVEL</small><strong id="levelValue">01</strong></div>
+      <div class="hud-stat"><small>FARE</small><strong id="fareValue">₹0</strong></div>
+      <div class="hud-stat"><small>COINS</small><strong id="coinValue">0</strong></div>
+      <div class="hud-stat timer-stat"><small>TIME</small><strong id="timeValue">02:00</strong></div>
+      <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game" title="Pause">Ⅱ</button>
+      <button id="soundButton" class="icon-button" type="button" aria-label="Toggle sound" title="Sound">♫</button>
+    </header>
+
+    <section id="missionBanner" class="mission-banner" aria-live="polite">
+      <span id="missionIcon" class="mission-icon">●</span>
+      <span id="missionText">Pick up your first passenger</span>
+      <span id="missionHint">E / PICK UP</span>
+    </section>
+
+    <section id="toast" class="toast" aria-live="polite"></section>
+
+    <section id="startScreen" class="screen screen-visible">
+      <div class="menu-card">
+        <div class="eyebrow">A LITTLE CITY. A BIG DAY.</div>
+        <div class="hero-auto" aria-hidden="true"><span>🛺</span></div>
+        <h1>AUTO RICKSHAW<br><em>DRIVER</em></h1>
+        <p class="subtitle">CITY RUSH</p>
+        <p class="intro-copy">Pick up passengers. Beat the clock. Rule the streets.</p>
+        <div class="menu-stats"><span>3 rides per shift</span><span>One busy city</span><span>Big fares await</span></div>
+        <button id="startButton" class="primary-button" type="button">START YOUR SHIFT <span>↗</span></button>
+        <p class="control-note">Desktop: WASD / Arrow Keys · Mobile: on-screen controls</p>
+        <p id="bestScoreText" class="best-score">BEST SHIFT: ₹0</p>
+      </div>
+    </section>
+
+    <section id="pauseScreen" class="screen">
+      <div class="dialog-card">
+        <div class="eyebrow">TAKE A BREATHER</div>
+        <h2>SHIFT PAUSED</h2>
+        <p>Your passengers can wait a moment.</p>
+        <button id="resumeButton" class="primary-button" type="button">BACK TO THE ROAD</button>
+        <button id="restartButton" class="secondary-button" type="button">RESTART SHIFT</button>
+      </div>
+    </section>
+
+    <section id="resultScreen" class="screen">
+      <div class="dialog-card result-card">
+        <div id="resultEyebrow" class="eyebrow">SHIFT COMPLETE</div>
+        <h2 id="resultTitle">NICE DRIVING!</h2>
+        <p id="resultDescription">The city is moving because of you.</p>
+        <div class="result-total"><small>SHIFT EARNINGS</small><strong id="resultFare">₹0</strong></div>
+        <div class="result-row"><span>Passengers delivered</span><strong id="resultPassengers">0 / 3</strong></div>
+        <div class="result-row"><span>Coins collected</span><strong id="resultCoins">0</strong></div>
+        <div class="result-row"><span>Best shift</span><strong id="resultBest">₹0</strong></div>
+        <button id="doubleFareButton" class="reward-button" type="button">▶ WATCH AD · DOUBLE FARE</button>
+        <p id="rewardNote" class="reward-note">Optional reward. Your earnings are safe either way.</p>
+        <button id="nextButton" class="primary-button" type="button">NEXT SHIFT <span>↗</span></button>
+        <button id="menuButton" class="secondary-button" type="button">MAIN MENU</button>
+      </div>
+    </section>
+
+    <section id="rotateNotice" class="rotate-notice">
+      <div class="rotate-phone">▱</div>
+      <strong>TURN YOUR PHONE</strong>
+      <span>Play in landscape for the best ride.</span>
+    </section>
+
+    <nav class="touch-controls" id="touchControls" aria-label="Touch driving controls">
+      <div class="steer-group">
+        <button class="control-button steer-button" id="leftButton" type="button" aria-label="Steer left">◀</button>
+        <button class="control-button steer-button" id="rightButton" type="button" aria-label="Steer right">▶</button>
+      </div>
+      <div class="drive-group">
+        <button class="control-button brake-button" id="brakeButton" type="button">BRAKE</button>
+        <button class="control-button gas-button" id="gasButton" type="button">GO</button>
+      </div>
+      <button id="interactButton" class="interact-button" type="button">PICK UP</button>
+    </nav>
+
+    <footer class="game-footer"><span>© CITY RUSH</span><span>DRIVE SMART · DRIVE SAFE</span></footer>
+  </main>
+</body>
+</html>
