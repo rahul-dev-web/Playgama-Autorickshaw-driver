@@ -1,0 +1,10 @@
+{
+  "name": "auto-rickshaw-driver-city-rush",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HTML5 Canvas auto-rickshaw driving game for Playgama",
+  "scripts": {
+    "check": "node --check game.js && node scripts/validate.mjs",
+    "serve": "python -m http.server 8000"
+  }
+}
