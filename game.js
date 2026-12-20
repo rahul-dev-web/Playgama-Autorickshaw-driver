@@ -391,7 +391,8 @@
     saveProgress();
   }
   function advanceShift() {
-    game.level += 1;
+    // finishShift already stores the next level on success, or the same level on failure.
+    game.level = Math.max(1, save.currentLevel || game.level);
     if (bridgeReady && bridge.advertisement && bridge.advertisement.isInterstitialSupported) {
       game.adWait = true;
       try {
