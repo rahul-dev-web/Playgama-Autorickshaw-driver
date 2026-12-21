@@ -106,3 +106,39 @@ h1 em { color: var(--yellow); font-style: normal; }
   .control-note, .best-score { margin-top: 7px; }
   .mission-banner { top: 52px; }
 }
+
+
+/* Mobile landscape: keep every driving control inside the usable viewport. */
+.fullscreen-button { font-size: 20px; }
+@media (max-width: 600px) {
+  .hud-brand { display: none; }
+  .hud { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); gap: 4px; }
+  .hud-stat { flex: 1 1 0; min-width: 0; padding: 5px 4px; text-align: center; }
+  .icon-button { flex: 0 0 30px; width: 30px; height: 30px; }
+}
+@media (max-height: 500px) and (orientation: landscape) {
+  .hud { top: max(5px, env(safe-area-inset-top)); }
+  .hud-stat { padding: 4px 5px; }
+  .hud-stat small { font-size: 6px; }
+  .hud-stat strong { font-size: 11px; }
+  .icon-button { width: 29px; height: 29px; flex-basis: 29px; }
+  .mission-banner { top: max(42px, calc(env(safe-area-inset-top) + 38px)); padding: 6px 10px; gap: 7px; }
+  #missionText { font-size: 9px; }
+  #missionHint { font-size: 7px; }
+  .touch-controls { bottom: max(7px, env(safe-area-inset-bottom)); padding-left: max(9px, env(safe-area-inset-left)); padding-right: max(9px, env(safe-area-inset-right)); }
+  .steer-group, .drive-group { gap: 6px; }
+  .control-button { min-width: 44px; height: 44px; border-radius: 13px; font-size: 16px; }
+  .steer-button { width: 48px; height: 48px; font-size: 19px; }
+  .gas-button { width: 58px; height: 58px; font-size: 11px; }
+  .brake-button { width: 48px; height: 44px; font-size: 8px; }
+  .interact-button { bottom: 2px; min-width: 90px; min-height: 36px; font-size: 9px; }
+  .menu-card, .dialog-card { max-height: calc(100dvh - 12px); padding: 10px 16px; }
+  .hero-auto { height: 42px; margin-top: 2px; }
+  .hero-auto span { font-size: 38px; }
+  h1 { font-size: 25px; }
+  .subtitle { margin: 4px 0 7px; font-size: 10px; }
+  .intro-copy { margin-bottom: 7px; font-size: 11px; }
+  .menu-stats { margin-bottom: 8px; }
+  .primary-button, .secondary-button { min-height: 35px; }
+  .control-note, .best-score { margin-top: 5px; }
+}
