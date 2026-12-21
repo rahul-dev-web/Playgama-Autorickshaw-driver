@@ -12,7 +12,7 @@
   const ui = {
     hud: $('hud'), level: $('levelValue'), fare: $('fareValue'), coins: $('coinValue'),
     time: $('timeValue'), mission: $('missionText'), hint: $('missionHint'),
-    pause: $('pauseButton'), sound: $('soundButton'), missionIcon: $('missionIcon'),
+    pause: $('pauseButton'), sound: $('soundButton'), fullscreen: $('fullscreenButton'), missionIcon: $('missionIcon'),
     toast: $('toast'), start: $('startScreen'), pauseScreen: $('pauseScreen'),
     result: $('resultScreen'), rotate: $('rotateNotice'), controls: $('touchControls'),
     startButton: $('startButton'), resume: $('resumeButton'), restart: $('restartButton'),
@@ -323,7 +323,49 @@
     toast('SHIFT ' + game.level + ' STARTED — FIND YOUR FIRST PASSENGER');
     saveProgress();
   }
+  function isGameFullscreen() {
+    return document.fullscreenElement === root || document.webkitFullscreenElement === root;
+  }
+  function updateFullscreenButton() {
+    if (!ui.fullscreen) return;
+    const active = isGameFullscreen();
+    ui.fullscreen.textContent = active ? '⤢' : '⛶';
+    ui.fullscreen.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Enter fullscreen');
+    ui.fullscreen.title = active ? 'Exit fullscreen' : 'Fullscreen';
+  }
+  function requestGameFullscreen() {
+    if (isGameFullscreen()) return Promise.resolve(true);
+    const request = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (!request) {
+      toast('FULLSCREEN IS NOT SUPPORTED BY THIS BROWSER');
+      return Promise.resolve(false);
+    }
+    try {
+      const result = request.call(root, { navigationUI: 'hide' });
+      return Promise.resolve(result).then(function () {
+        updateFullscreenButton();
+        return true;
+      }).catch(function () {
+        toast('TAP THE FULLSCREEN BUTTON TO TRY AGAIN');
+        return false;
+      });
+    } catch (error) {
+      toast('TAP THE FULLSCREEN BUTTON TO TRY AGAIN');
+      return Promise.resolve(false);
+    }
+  }
+  function toggleGameFullscreen() {
+    if (isGameFullscreen()) {
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (exit) {
+        try { Promise.resolve(exit.call(document)).catch(function () {}); } catch (error) {}
+      }
+      return;
+    }
+    requestGameFullscreen();
+  }
   function startShift() {
+    requestGameFullscreen();
     playSound('sfx-select.ogg');
     if (!bridgeReady) return beginShift();
     loadProgress().finally(beginShift);
@@ -830,6 +872,10 @@
     });
   }
 
+  ui.fullscreen.addEventListener('click', toggleGameFullscreen);
+  document.addEventListener('fullscreenchange', updateFullscreenButton);
+  document.addEventListener('webkitfullscreenchange', updateFullscreenButton);
+  window.addEventListener('resize', updateFullscreenButton);
   ui.startButton.addEventListener('click', startShift);
   ui.pause.addEventListener('click', function () { pauseGame(false); });
   ui.resume.addEventListener('click', function () { resumeGame(false); });
