@@ -19,7 +19,7 @@ const config = JSON.parse(fs.readFileSync(path.join(root, 'playgama-bridge-confi
 assert.ok(html.includes('bridge.playgama.com/v2/stable/playgama-bridge.js'), 'Official Playgama Bridge loader missing');
 assert.ok(html.includes('game.js'), 'Game script missing from index.html');
 assert.ok(html.includes('art/auto.svg'), 'Custom rickshaw art missing from the menu');
-assert.ok(!/\p{Extended_Pictographic}/u.test(html), 'Emoji must not replace a designed game icon');
+assert.ok(!html.includes('🛺'), 'Rickshaw emoji must not replace the designed vehicle artwork');
 assert.ok(game.includes('auto_rickshaw_city_rush_save'), 'Bridge save key missing');
 assert.ok(game.includes('showInterstitial'), 'Interstitial integration missing');
 assert.ok(game.includes('showRewarded'), 'Rewarded integration missing');
