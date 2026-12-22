@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180" role="img" aria-labelledby="title desc">
+  <title id="title">City Rush auto rickshaw</title>
+  <desc id="desc">Original top-down green and yellow three-wheeler game vehicle illustration.</desc>
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#31b879"/><stop offset="1" stop-color="#126342"/>
+    </linearGradient>
+    <linearGradient id="roof" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffe27b"/><stop offset="1" stop-color="#e5ad31"/>
+    </linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#bce4dc"/><stop offset="1" stop-color="#477e79"/>
+    </linearGradient>
+  </defs>
+  <ellipse cx="60" cy="91" rx="49" ry="81" fill="#071a15" opacity=".28"/>
+  <rect x="49" y="4" width="22" height="29" rx="8" fill="#151c1e"/>
+  <rect x="52" y="8" width="16" height="17" rx="5" fill="#3c4545"/>
+  <path d="M35 19 Q60 5 85 19 L105 52 L104 137 Q101 162 60 171 Q19 162 16 137 L15 52 Z" fill="#102a21" stroke="#0a2119" stroke-width="3"/>
+  <path d="M35 23 Q60 11 85 23 L97 53 L96 133 Q93 153 60 162 Q27 153 24 133 L23 53 Z" fill="url(#body)" stroke="#64d99b" stroke-width="2"/>
+  <path d="M29 46 Q60 31 91 46 L91 111 Q60 121 29 111 Z" fill="url(#roof)" stroke="#fff0a8" stroke-width="2"/>
+  <path d="M36 49 Q60 39 84 49 L82 77 Q60 84 38 77 Z" fill="url(#glass)" stroke="#315d54" stroke-width="3"/>
+  <path d="M41 53 Q60 47 79 53" fill="none" stroke="#e9fff5" stroke-width="2" opacity=".65"/>
+  <path d="M35 85 Q60 92 85 85 L85 105 Q60 113 35 105 Z" fill="#244c3e" stroke="#13392c" stroke-width="3"/>
+  <rect x="42" y="88" width="36" height="12" rx="5" fill="#e5c36b"/>
+  <path d="M30 117 Q60 126 90 117 L87 143 Q60 157 33 143 Z" fill="#f0c448" stroke="#ffe68d" stroke-width="2"/>
+  <path d="M39 124 L81 124 L78 139 Q60 147 42 139 Z" fill="#1b4538"/>
+  <rect x="5" y="119" width="13" height="29" rx="6" fill="#12191b"/><rect x="102" y="119" width="13" height="29" rx="6" fill="#12191b"/>
+  <rect x="8" y="123" width="5" height="18" rx="2" fill="#475253"/><rect x="107" y="123" width="5" height="18" rx="2" fill="#475253"/>
+  <path d="M43 157 Q60 166 77 157 L73 169 Q60 176 47 169 Z" fill="#17201f"/>
+  <rect x="52" y="165" width="16" height="10" rx="4" fill="#303a39"/>
+  <path d="M44 28 L51 20 L69 20 L76 28" fill="none" stroke="#ffefb0" stroke-width="3" stroke-linecap="round"/>
+  <rect x="21" y="50" width="5" height="14" rx="2" fill="#f8e7ad"/><rect x="94" y="50" width="5" height="14" rx="2" fill="#f8e7ad"/>
+  <rect x="26" y="140" width="10" height="5" rx="2" fill="#ff5a4f"/><rect x="84" y="140" width="10" height="5" rx="2" fill="#ff5a4f"/>
+  <path d="M44 40 L76 40" stroke="#0e5b3d" stroke-width="3" stroke-linecap="round"/>
+  <circle cx="60" cy="31" r="3" fill="#f7edc3"/>
+</svg>

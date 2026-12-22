@@ -4,7 +4,7 @@ A lightweight, top-down HTML5 arcade driving game. Pick up passengers, navigate 
 
 ## Play
 
-- **Desktop:** W / ↑ accelerate, S / ↓ brake or reverse, A / ← steer left, D / → steer right, E / Enter interact, H horn, C toggle cruise control, P / Esc pause.
+- **Desktop:** W / ↑ accelerate, S / ↓ brake or reverse, A / ← steer left, D / → steer right, E / Enter interact, H horn, C toggle cruise control, P pause.
 - **Mobile:** rotate to landscape; use the on-screen steer, GO, BRAKE and PICK UP / DROP OFF controls.
 - Complete three passenger rides in each shift. Earn fares, collect coins and keep your auto healthy.
 
@@ -31,7 +31,7 @@ Open http://localhost:8000.
 
 1. Download and extract this repository.
 2. Open the extracted repository folder.
-3. Select index.html, game.js, style.css, playgama-bridge-config.json, README.md and the audio folder.
+3. Select index.html, game.js, style.css, playgama-bridge-config.json, README.md, the art folder and the audio folder.
 4. Create the ZIP from those selected items, not from the enclosing repository folder.
 5. Open the ZIP and confirm index.html is directly at its root.
 6. Keep the ZIP under Playgama's 300 MB archive limit, then upload it in the Developer Cabinet.

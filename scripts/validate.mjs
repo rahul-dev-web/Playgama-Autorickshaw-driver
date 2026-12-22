@@ -6,7 +6,7 @@ const root = process.cwd();
 const required = [
   'index.html', 'game.js', 'style.css', 'playgama-bridge-config.json',
   'audio/menu_music_loop.ogg', 'audio/sfx-command.ogg', 'audio/sfx-turn-end.ogg',
-  'audio/sfx-select.ogg', 'audio/sfx-attack.ogg', 'audio/CREDITS.md'
+  'audio/sfx-select.ogg', 'audio/sfx-attack.ogg', 'audio/CREDITS.md', 'art/auto.svg'
 ];
 for (const file of required) {
   const full = path.join(root, file);
@@ -18,9 +18,18 @@ const game = fs.readFileSync(path.join(root, 'game.js'), 'utf8');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'playgama-bridge-config.json'), 'utf8'));
 assert.ok(html.includes('bridge.playgama.com/v2/stable/playgama-bridge.js'), 'Official Playgama Bridge loader missing');
 assert.ok(html.includes('game.js'), 'Game script missing from index.html');
+assert.ok(html.includes('art/auto.svg'), 'Custom rickshaw art missing from the menu');
+assert.ok(!/\p{Extended_Pictographic}/u.test(html), 'Emoji must not replace a designed game icon');
 assert.ok(game.includes('auto_rickshaw_city_rush_save'), 'Bridge save key missing');
 assert.ok(game.includes('showInterstitial'), 'Interstitial integration missing');
 assert.ok(game.includes('showRewarded'), 'Rewarded integration missing');
 assert.ok(!/\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b/i.test(game), 'Direct browser storage is not allowed');
 assert.ok(config && typeof config === 'object', 'Bridge config must be valid JSON');
+assert.ok(!/\btemple\b/i.test(game), 'Religious place reference remains in game text');
+assert.ok(!/key\s*===\s*['"]escape['"]/i.test(game), 'Escape key must not be captured');
+assert.ok(!game.includes('game.saveTimer'), 'Redundant periodic cloud saving remains');
+assert.ok(game.includes('function isBuildingBlocked'), 'Solid building collision is missing');
+assert.ok(game.includes('nearestX') && game.includes('nearestY'), 'Building collision geometry is incomplete');
+assert.ok(game.includes('Math.max(150, 185 - (game.level - 1) * 2)'), 'Beginner shift timer was not increased');
+assert.ok(game.includes('player.health - 10'), 'Traffic collision damage was not reduced');
 console.log('Validation passed: required files, bundled audio, Bridge integration and save policy.');

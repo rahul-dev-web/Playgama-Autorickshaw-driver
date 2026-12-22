@@ -7,6 +7,8 @@
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d', { alpha: false });
+  const playerAutoArt = new Image();
+  playerAutoArt.src = 'art/auto.svg';
   const root = document.getElementById('gameRoot');
   const $ = (id) => document.getElementById(id);
   const ui = {
@@ -28,10 +30,10 @@
   const keys = { up: false, down: false, left: false, right: false };
   const player = { x: 820, y: 820, angle: 0, speed: 0, health: 100, invulnerable: 0 };
   const game = {
-    state: 'menu', level: 1, time: 135, fare: 0, coins: 0,
+    state: 'menu', level: 1, time: 185, fare: 0, coins: 0,
     delivered: 0, shiftCoins: 0, target: null, phase: 'pickup',
     missionIndex: 0, passengers: 3, collisions: 0, cruise: false,
-    elapsed: 0, saveTimer: 0, toastTimer: 0, adWait: false,
+    elapsed: 0, toastTimer: 0, obstacleToastTimer: 0, adWait: false,
     rewardPending: false, rewardGranted: false, rewardOriginalFare: 0,
     lastFrame: 0, cameraX: 0, cameraY: 0, distance: 0
   };
@@ -53,14 +55,14 @@
     { x: 820, y: 1940, name: 'College Square' },
     { x: 1380, y: 260, name: 'Clock Tower' },
     { x: 1940, y: 820, name: 'River Market' },
-    { x: 260, y: 820, name: 'Temple Chowk' }
+    { x: 260, y: 820, name: 'South Market' }
   ];
   const dropPoints = [
     { x: 260, y: 1940, name: 'Railway Colony' },
     { x: 1940, y: 260, name: 'Lake View' },
     { x: 820, y: 1380, name: 'Central School' },
     { x: 1380, y: 1940, name: 'New Bazaar' },
-    { x: 260, y: 260, name: 'Temple Street' },
+    { x: 260, y: 260, name: 'East Avenue' },
     { x: 1940, y: 1940, name: 'Garden Avenue' },
     { x: 1380, y: 820, name: 'Bus Depot' },
     { x: 820, y: 820, name: 'City Square' }
@@ -254,7 +256,7 @@
   function createTraffic() {
     traffic.length = 0;
     const colors = ['#f2c84f', '#d85f4b', '#5b9ed8', '#e9eee5', '#9b7bca', '#d3a66e'];
-    for (let i = 0; i < 16; i++) {
+    for (let i = 0; i < 12; i++) {
       const vertical = i % 2 === 0;
       const road = WORLD.roads[(i * 3 + 1) % WORLD.roads.length];
       traffic.push({
@@ -263,7 +265,7 @@
         x: vertical ? road + (i % 4 < 2 ? -39 : 39) : -260 + rand(i + 7) * 2860,
         y: vertical ? -260 + rand(i + 2) * 2860 : road + (i % 4 < 2 ? -39 : 39),
         dir: i % 4 < 2 ? 1 : -1,
-        speed: 75 + rand(i + 21) * (35 + game.level * 4),
+        speed: 58 + rand(i + 21) * (24 + Math.min(game.level, 10) * 2),
         color: colors[i % colors.length],
         hitCooldown: 0
       });
@@ -285,14 +287,13 @@
   function beginShift() {
     game.level = Math.max(1, save.currentLevel || game.level);
     game.state = 'playing';
-    game.time = Math.max(105, 140 - (game.level - 1) * 3);
+    game.time = Math.max(150, 185 - (game.level - 1) * 2);
     game.fare = 0;
     game.delivered = 0;
     game.shiftCoins = 0;
     game.collisions = 0;
     game.cruise = false;
     game.elapsed = 0;
-    game.saveTimer = 0;
     game.missionIndex = 0;
     player.x = 820;
     player.y = 820;
@@ -457,9 +458,9 @@
       toast('PASSENGER ON BOARD — DRIVE TO ' + game.target.name.toUpperCase());
     } else {
       const mission = missions[game.missionIndex];
-      const distanceBonus = Math.round(Math.max(0, 80 - game.time / 2));
+      const timeBonus = Math.round(clamp((game.time - 90) * 0.2, 0, 20));
       const tip = Math.round(Math.max(0, player.health / 10));
-      const earned = mission.baseFare + distanceBonus + tip;
+      const earned = mission.baseFare + timeBonus + tip;
       game.fare += earned;
       game.delivered += 1;
       game.missionIndex += 1;
@@ -477,7 +478,6 @@
       game.target = missions[game.missionIndex].pickup;
     }
     updateHud();
-    saveProgress();
   }
   function handleRewardedAd() {
     if (!bridgeReady || !bridge.advertisement || !bridge.advertisement.isRewardedSupported || game.rewardPending || game.rewardGranted) return;
@@ -503,12 +503,12 @@
     if (game.state !== 'playing') return;
     game.elapsed += dt;
     game.time -= dt;
-    game.saveTimer += dt;
     player.invulnerable = Math.max(0, player.invulnerable - dt);
     if (game.toastTimer > 0) {
       game.toastTimer -= dt;
       if (game.toastTimer <= 0) ui.toast.classList.remove('show');
     }
+    if (game.obstacleToastTimer > 0) game.obstacleToastTimer -= dt;
 
     let accelerating = keys.up || game.cruise;
     if (accelerating) player.speed += 235 * dt;
@@ -521,10 +521,21 @@
     const speedRatio = Math.min(1, Math.abs(player.speed) / 100);
     player.angle += steer * (1.45 + speedRatio * 1.1) * dt * (player.speed < -5 ? -1 : 1);
     const oldX = player.x, oldY = player.y;
-    player.x += Math.sin(player.angle) * player.speed * dt;
-    player.y -= Math.cos(player.angle) * player.speed * dt;
-    player.x = clamp(player.x, 80, WORLD.width - 80);
-    player.y = clamp(player.y, 80, WORLD.height - 80);
+    const nextX = clamp(player.x + Math.sin(player.angle) * player.speed * dt, 80, WORLD.width - 80);
+    const nextY = clamp(player.y - Math.cos(player.angle) * player.speed * dt, 80, WORLD.height - 80);
+    if (!isBuildingBlocked(nextX, nextY)) {
+      player.x = nextX;
+      player.y = nextY;
+    } else {
+      // Slide along a building edge when one axis remains clear; never pass through a building.
+      if (!isBuildingBlocked(nextX, player.y)) player.x = nextX;
+      if (!isBuildingBlocked(player.x, nextY)) player.y = nextY;
+      player.speed *= -0.08;
+      if (game.obstacleToastTimer <= 0) {
+        toast('BUILDING BLOCKS THE WAY — DRIVE AROUND IT');
+        game.obstacleToastTimer = 1.8;
+      }
+    }
     game.distance += Math.abs(player.x - oldX) + Math.abs(player.y - oldY);
 
     traffic.forEach((car) => {
@@ -540,9 +551,9 @@
       car.hitCooldown = Math.max(0, car.hitCooldown - dt);
       if (car.hitCooldown <= 0 && player.invulnerable <= 0 && Math.hypot(player.x - car.x, player.y - car.y) < 54) {
         player.speed *= -0.28;
-        player.health = Math.max(0, player.health - 18);
-        player.invulnerable = 1.05;
-        car.hitCooldown = 1.5;
+        player.health = Math.max(0, player.health - 10);
+        player.invulnerable = 1.5;
+        car.hitCooldown = 1.8;
         game.collisions += 1;
         playSound('sfx-attack.ogg');
         toast('TRAFFIC BUMP! HEALTH ' + player.health + '%');
@@ -555,10 +566,6 @@
         playSound('sfx-select.ogg');
       }
     });
-    if (game.saveTimer > 10) {
-      game.saveTimer = 0;
-      saveProgress();
-    }
     updateHud();
     if (game.time <= 0) finishShift(false, 'time');
     else if (player.health <= 0) finishShift(false, 'health');
@@ -603,6 +610,39 @@
     ctx.fillStyle = 'rgba(255,255,255,.22)';
     ctx.fillRect(x + width - 30, y + 15, 9, height - 55);
   }
+
+  function getBuildingLayout(gx, gy) {
+    const left = WORLD.roads[gx - 1] + 90;
+    const right = WORLD.roads[gx] - 90;
+    const top = WORLD.roads[gy - 1] + 90;
+    const bottom = WORLD.roads[gy] - 90;
+    const seed = gx * 41 + gy * 17 + 9;
+    const x = left + 22 + rand(gx * 23 + gy * 7) * 12;
+    const y = top + 18 + rand(gx * 19 + gy * 13) * 15;
+    return {
+      gx: gx, gy: gy, seed: seed, x: x, y: y,
+      width: 210 + rand(seed + 3) * 100,
+      height: 160 + rand(seed + 5) * 105,
+      right: right, bottom: bottom
+    };
+  }
+  const buildingLayouts = [];
+  for (let gx = 1; gx < WORLD.roads.length; gx++) {
+    for (let gy = 1; gy < WORLD.roads.length; gy++) {
+      buildingLayouts.push(getBuildingLayout(gx, gy));
+    }
+  }
+  function isBuildingBlocked(x, y) {
+    const vehicleRadius = 32;
+    return buildingLayouts.some(function (building) {
+      const nearestX = clamp(x, building.x, building.x + building.width);
+      const nearestY = clamp(y, building.y, building.y + building.height);
+      const dx = x - nearestX;
+      const dy = y - nearestY;
+      return dx * dx + dy * dy < vehicleRadius * vehicleRadius;
+    });
+  }
+
   function drawTree(x, y, seed) {
     ctx.fillStyle = 'rgba(5,20,15,.18)';
     ctx.beginPath(); ctx.ellipse(x + 5, y + 9, 24, 14, 0, 0, Math.PI * 2); ctx.fill();
@@ -615,19 +655,11 @@
   function drawRoads() {
     ctx.fillStyle = '#65836a';
     ctx.fillRect(0, 0, WORLD.width, WORLD.height);
-    for (let gx = 1; gx < WORLD.roads.length; gx++) {
-      for (let gy = 1; gy < WORLD.roads.length; gy++) {
-        const left = WORLD.roads[gx - 1] + 90;
-        const right = WORLD.roads[gx] - 90;
-        const top = WORLD.roads[gy - 1] + 90;
-        const bottom = WORLD.roads[gy] - 90;
-        const bx = left + 22 + rand(gx * 23 + gy * 7) * 12;
-        const by = top + 18 + rand(gx * 19 + gy * 13) * 15;
-        drawBuilding(bx, by, gx * 41 + gy * 17 + 9);
-        drawTree(right - 38, by + 55, gx * 17 + gy * 3 + 23);
-        drawTree(bx + 25, bottom - 28, gx * 11 + gy * 29 + 7);
-      }
-    }
+    buildingLayouts.forEach(function (building) {
+      drawBuilding(building.x, building.y, building.seed);
+      drawTree(building.right - 38, building.y + 55, building.gx * 17 + building.gy * 3 + 23);
+      drawTree(building.x + 25, building.bottom - 28, building.gx * 11 + building.gy * 29 + 7);
+    });
     ctx.fillStyle = '#343f42';
     WORLD.roads.forEach((road) => {
       ctx.fillRect(road - WORLD.roadWidth / 2, 0, WORLD.roadWidth, WORLD.height);
@@ -695,6 +727,11 @@
     ctx.translate(x, y);
     ctx.rotate(angle);
     if (isPlayer && player.invulnerable > 0 && Math.floor(game.elapsed * 12) % 2 === 0) ctx.globalAlpha = .45;
+    if (isPlayer && playerAutoArt.complete && playerAutoArt.naturalWidth > 0) {
+      ctx.drawImage(playerAutoArt, -29, -42, 58, 84);
+      ctx.restore();
+      return;
+    }
     ctx.fillStyle = 'rgba(0,0,0,.3)';
     roundedRect(ctx, -23, -33, 49, 72, 10); ctx.fill();
     ctx.fillStyle = '#11191b';
@@ -838,7 +875,7 @@
       if (key === 'arrowleft' || key === 'a') keys.left = true;
       if (key === 'arrowright' || key === 'd') keys.right = true;
       if (key === 'e' || key === 'enter') interact();
-      if (key === 'p' || key === 'escape') {
+      if (key === 'p') {
         if (game.state === 'playing') pauseGame(false);
         else if (game.state === 'paused') resumeGame(false);
       }

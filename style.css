@@ -36,7 +36,7 @@ button { font: inherit; cursor: pointer; }
 .menu-card, .dialog-card { width: min(92vw, 450px); max-height: min(94dvh, 760px); overflow-y: auto; padding: clamp(20px,4vw,34px); border: 1px solid rgba(255,255,255,.15); border-radius: 22px; background: linear-gradient(145deg, rgba(20,43,43,.98), rgba(10,23,27,.98)); box-shadow: 0 24px 90px rgba(0,0,0,.45); text-align: center; }
 .eyebrow { color: var(--mint); font-size: 9px; font-weight: 950; letter-spacing: .2em; }
 .hero-auto { display: grid; place-items: center; height: 98px; margin: 8px auto 0; }
-.hero-auto span { display: block; font-size: 76px; line-height: 1; filter: drop-shadow(0 10px 10px rgba(0,0,0,.3)); animation: auto-bob 2.2s ease-in-out infinite; }
+.hero-auto img { display: block; width: 126px; height: 96px; object-fit: contain; filter: drop-shadow(0 10px 10px rgba(0,0,0,.3)); animation: auto-bob 2.2s ease-in-out infinite; }
 @keyframes auto-bob { 50% { transform: translateY(-6px) rotate(-2deg); } }
 h1 { margin: 7px 0 0; color: #fff; font-size: clamp(30px,7vw,46px); font-weight: 1000; line-height: .94; letter-spacing: -.06em; }
 h1 em { color: var(--yellow); font-style: normal; }
@@ -76,6 +76,7 @@ h1 em { color: var(--yellow); font-style: normal; }
 @media (pointer: coarse) {
   .touch-controls { display: flex; }
   .game-footer { display: none; }
+  .control-note { display: none; }
   .hud-stat { min-width: 56px; padding: 6px 7px; }
   .hud-stat strong { font-size: 13px; }
   .mission-banner { top: max(62px, calc(env(safe-area-inset-top) + 52px)); }
@@ -98,7 +99,7 @@ h1 em { color: var(--yellow); font-style: normal; }
 @media (max-height: 430px) and (orientation: landscape) {
   .menu-card, .dialog-card { padding: 13px 20px; }
   .hero-auto { height: 54px; }
-  .hero-auto span { font-size: 48px; }
+  .hero-auto img { width: 84px; height: 58px; }
   h1 { font-size: 29px; }
   .intro-copy { margin-bottom: 8px; }
   .menu-stats { margin-bottom: 8px; }
