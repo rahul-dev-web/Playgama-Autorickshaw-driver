@@ -29,7 +29,7 @@ assert.ok(!/\btemple\b/i.test(game), 'Religious place reference remains in game 
 assert.ok(!/key\s*===\s*['"]escape['"]/i.test(game), 'Escape key must not be captured');
 assert.ok(!game.includes('game.saveTimer'), 'Redundant periodic cloud saving remains');
 assert.ok(game.includes('function isBuildingBlocked'), 'Solid building collision is missing');
-assert.ok(game.includes('nearestX') && game.includes('nearestY'), 'Building collision geometry is incomplete');
+assert.ok(game.includes('halfVehicleWidth') && game.includes('halfVehicleLength') && game.includes('localX') && game.includes('localY'), 'Rotated vehicle/building collision geometry is incomplete');
 assert.ok(game.includes('Math.max(150, 185 - (game.level - 1) * 2)'), 'Beginner shift timer was not increased');
 assert.ok(game.includes('player.health - 10'), 'Traffic collision damage was not reduced');
 console.log('Validation passed: required files, bundled audio, Bridge integration and save policy.');

@@ -523,13 +523,13 @@
     const oldX = player.x, oldY = player.y;
     const nextX = clamp(player.x + Math.sin(player.angle) * player.speed * dt, 80, WORLD.width - 80);
     const nextY = clamp(player.y - Math.cos(player.angle) * player.speed * dt, 80, WORLD.height - 80);
-    if (!isBuildingBlocked(nextX, nextY)) {
+    if (!isBuildingBlocked(nextX, nextY, player.angle)) {
       player.x = nextX;
       player.y = nextY;
     } else {
       // Slide along a building edge when one axis remains clear; never pass through a building.
-      if (!isBuildingBlocked(nextX, player.y)) player.x = nextX;
-      if (!isBuildingBlocked(player.x, nextY)) player.y = nextY;
+      if (!isBuildingBlocked(nextX, player.y, player.angle)) player.x = nextX;
+      if (!isBuildingBlocked(player.x, nextY, player.angle)) player.y = nextY;
       player.speed *= -0.08;
       if (game.obstacleToastTimer <= 0) {
         toast('BUILDING BLOCKS THE WAY — DRIVE AROUND IT');
@@ -632,14 +632,35 @@
       buildingLayouts.push(getBuildingLayout(gx, gy));
     }
   }
-  function isBuildingBlocked(x, y) {
-    const vehicleRadius = 32;
+  function isBuildingBlocked(x, y, angle) {
+    // Match the collision footprint to the rotated rickshaw artwork, with a small safety margin.
+    const halfVehicleWidth = 31;
+    const halfVehicleLength = 44;
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    const absCos = Math.abs(cos);
+    const absSin = Math.abs(sin);
     return buildingLayouts.some(function (building) {
-      const nearestX = clamp(x, building.x, building.x + building.width);
-      const nearestY = clamp(y, building.y, building.y + building.height);
-      const dx = x - nearestX;
-      const dy = y - nearestY;
-      return dx * dx + dy * dy < vehicleRadius * vehicleRadius;
+      const centerX = building.x + building.width / 2;
+      const centerY = building.y + building.height / 2;
+      const halfBuildingWidth = building.width / 2;
+      const halfBuildingHeight = building.height / 2;
+      const dx = x - centerX;
+      const dy = y - centerY;
+
+      // Broad-phase world-axis checks.
+      const vehicleRadiusX = halfVehicleWidth * absCos + halfVehicleLength * absSin;
+      const vehicleRadiusY = halfVehicleWidth * absSin + halfVehicleLength * absCos;
+      if (Math.abs(dx) > halfBuildingWidth + vehicleRadiusX ||
+          Math.abs(dy) > halfBuildingHeight + vehicleRadiusY) return false;
+
+      // Separating-axis checks along the rickshaw's local axes.
+      const localX = dx * cos + dy * sin;
+      const localY = -dx * sin + dy * cos;
+      const buildingRadiusX = halfBuildingWidth * absCos + halfBuildingHeight * absSin;
+      const buildingRadiusY = halfBuildingWidth * absSin + halfBuildingHeight * absCos;
+      return Math.abs(localX) <= halfVehicleWidth + buildingRadiusX &&
+        Math.abs(localY) <= halfVehicleLength + buildingRadiusY;
     });
   }
 
