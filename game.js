@@ -801,39 +801,103 @@
     const size = Math.min(118, Math.max(84, window.innerWidth * 0.105));
     const x = window.innerWidth - size - 18;
     const y = 94;
-    const scale = size / WORLD.width;
+    const visibleWorld = 1200;
+    const scale = size / visibleWorld;
+    const centerX = x + size / 2;
+    const centerY = y + size / 2;
+
+    // Keep the player fixed at the centre and rotate the world opposite to
+    // the vehicle's heading. This creates a player-up / rotating minimap.
     ctx.save();
-    ctx.fillStyle = 'rgba(8,24,26,.72)';
-    roundedRect(ctx, x - 7, y - 7, size + 14, size + 14, 10); ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,.2)'; ctx.lineWidth = 1; ctx.stroke();
+    ctx.fillStyle = 'rgba(8,24,26,.78)';
+    roundedRect(ctx, x - 7, y - 7, size + 14, size + 14, 10);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.2)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
     ctx.save();
-    ctx.beginPath(); ctx.rect(x, y, size, size); ctx.clip();
-    ctx.fillStyle = '#709270'; ctx.fillRect(x, y, size, size);
-    ctx.fillStyle = '#465255';
-    WORLD.roads.forEach((road) => {
-      ctx.fillRect(x + (road - 60) * scale, y, 120 * scale, size);
-      ctx.fillRect(x, y + (road - 60) * scale, size, 120 * scale);
+    ctx.beginPath();
+    ctx.rect(x, y, size, size);
+    ctx.clip();
+    ctx.fillStyle = '#294c3f';
+    ctx.fillRect(x, y, size, size);
+
+    ctx.translate(centerX, centerY);
+    ctx.rotate(-player.angle);
+    ctx.scale(scale, scale);
+    ctx.translate(-player.x, -player.y);
+
+    ctx.fillStyle = '#709270';
+    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+
+    // Buildings give the minimap useful street-block context.
+    ctx.fillStyle = '#526b56';
+    buildingLayouts.forEach(function (building) {
+      ctx.fillRect(building.x, building.y, building.width, building.height);
     });
-    ctx.fillStyle = '#f7d05b';
-    if (game.target) { ctx.beginPath(); ctx.arc(x + game.target.x * scale, y + game.target.y * scale, 3.5, 0, Math.PI * 2); ctx.fill(); }
-    ctx.fillStyle = '#55e0a0'; ctx.beginPath(); ctx.arc(x + player.x * scale, y + player.y * scale, 4, 0, Math.PI * 2); ctx.fill();
+
+    ctx.fillStyle = '#465255';
+    WORLD.roads.forEach(function (road) {
+      ctx.fillRect(road - WORLD.roadWidth / 2, 0, WORLD.roadWidth, WORLD.height);
+      ctx.fillRect(0, road - WORLD.roadWidth / 2, WORLD.width, WORLD.roadWidth);
+    });
+
+    // Subtle lane guides help players judge intersections while turning.
+    ctx.strokeStyle = 'rgba(247,220,133,.55)';
+    ctx.lineWidth = 7;
+    ctx.setLineDash([52, 52]);
+    WORLD.roads.forEach(function (road) {
+      ctx.beginPath();
+      ctx.moveTo(road, 0);
+      ctx.lineTo(road, WORLD.height);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, road);
+      ctx.lineTo(WORLD.width, road);
+      ctx.stroke();
+    });
+    ctx.setLineDash([]);
+
+    // Traffic is shown as small muted markers; the current objective is brighter.
+    ctx.fillStyle = '#d5a36b';
+    traffic.forEach(function (car) {
+      ctx.beginPath();
+      ctx.arc(car.x, car.y, 17, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    if (game.target) {
+      ctx.fillStyle = 'rgba(248,208,90,.24)';
+      ctx.beginPath();
+      ctx.arc(game.target.x, game.target.y, 43, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f7d05b';
+      ctx.beginPath();
+      ctx.arc(game.target.x, game.target.y, 22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fff0a9';
+      ctx.lineWidth = 7;
+      ctx.stroke();
+    }
     ctx.restore();
-    ctx.restore();
-  }
-  function drawWorld(now) {
-    const w = window.innerWidth, h = window.innerHeight;
-    game.cameraX = clamp(player.x - w / 2, 0, WORLD.width - w);
-    game.cameraY = clamp(player.y - h / 2, 0, WORLD.height - h);
+
+    // The player marker stays pointed upward while the map rotates beneath it.
     ctx.save();
-    ctx.translate(-game.cameraX, -game.cameraY);
-    drawRoads();
-    roadCoins.forEach((coin) => drawCoin(coin, now));
-    drawPassengerMarker(now);
-    traffic.forEach(drawTrafficCar);
-    drawAuto(player.x, player.y, player.angle, '#1f9b63', true);
+    ctx.translate(centerX, centerY);
+    ctx.fillStyle = '#55e0a0';
+    ctx.strokeStyle = '#10231b';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(0, -9);
+    ctx.lineTo(7, 7);
+    ctx.lineTo(0, 4);
+    ctx.lineTo(-7, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
     ctx.restore();
-    drawMiniMap();
-    drawHealthBar();
+    ctx.restore();
   }
   function drawHealthBar() {
     const x = 18, y = window.innerHeight - 25, width = 116;
