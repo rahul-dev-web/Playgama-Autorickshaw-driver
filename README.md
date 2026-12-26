@@ -6,6 +6,7 @@ A lightweight, top-down HTML5 arcade driving game. Pick up passengers, navigate 
 
 - **Desktop:** W / ↑ accelerate, S / ↓ brake or reverse, A / ← steer left, D / → steer right, E / Enter interact, H horn, C toggle cruise control, P pause.
 - **Mobile:** rotate to landscape; use the on-screen steer, GO, BRAKE and PICK UP / DROP OFF controls.
+- **Navigation:** the minimap is player-up; your marker stays pointed forward while nearby streets rotate with your heading.
 - Complete three passenger rides in each shift. Earn fares, collect coins and keep your auto healthy.
 
 ## Run locally
