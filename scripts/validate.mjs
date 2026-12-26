@@ -28,6 +28,8 @@ assert.ok(config && typeof config === 'object', 'Bridge config must be valid JSO
 assert.ok(!/\btemple\b/i.test(game), 'Religious place reference remains in game text');
 assert.ok(!/key\s*===\s*['"]escape['"]/i.test(game), 'Escape key must not be captured');
 assert.ok(!game.includes('game.saveTimer'), 'Redundant periodic cloud saving remains');
+assert.ok(game.includes('ctx.rotate(-player.angle)'), 'Player-up rotating minimap rotation is missing');
+assert.ok(game.includes('const visibleWorld = 1200'), 'Player-up minimap zoom scale is missing');
 assert.ok(game.includes('function isBuildingBlocked'), 'Solid building collision is missing');
 assert.ok(game.includes('halfVehicleWidth') && game.includes('halfVehicleLength') && game.includes('localX') && game.includes('localY'), 'Rotated vehicle/building collision geometry is incomplete');
 assert.ok(game.includes('Math.max(150, 185 - (game.level - 1) * 2)'), 'Beginner shift timer was not increased');
