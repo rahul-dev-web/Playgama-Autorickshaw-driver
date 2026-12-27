@@ -23,7 +23,9 @@
     resultFare: $('resultFare'), resultPassengers: $('resultPassengers'),
     resultCoins: $('resultCoins'), resultBest: $('resultBest'),
     doubleFare: $('doubleFareButton'), rewardNote: $('rewardNote'),
-    bestScore: $('bestScoreText'), interact: $('interactButton')
+    bestScore: $('bestScoreText'), interact: $('interactButton'),
+    tutorialHint: $('tutorialHint'), tutorialText: $('tutorialText'), tutorialSkip: $('tutorialSkip'),
+    navArrow: $('navArrow'), navDistance: $('navDistance')
   };
 
   const WORLD = { width: 2400, height: 2400, roads: [260, 820, 1380, 1940], roadWidth: 164 };
@@ -33,11 +35,13 @@
     state: 'menu', level: 1, time: 185, fare: 0, coins: 0,
     delivered: 0, shiftCoins: 0, target: null, phase: 'pickup',
     missionIndex: 0, passengers: 3, collisions: 0, cruise: false,
-    elapsed: 0, toastTimer: 0, obstacleToastTimer: 0, adWait: false,
+    elapsed: 0, toastTimer: 0, obstacleToastTimer: 0, adWait: false, adWaitStartedAt: 0, adOpenedAt: 0,
+    firstMoveSent: false, shiftResultTracked: false, missionStartDistance: 0,
+    tutorialActive: false, tutorialStep: -1,
     rewardPending: false, rewardGranted: false, rewardOriginalFare: 0,
     lastFrame: 0, cameraX: 0, cameraY: 0, distance: 0
   };
-  const save = { bestFare: 0, totalCoins: 0, bestLevel: 1, currentLevel: 1, completedShifts: 0, soundOn: true };
+  const save = { bestFare: 0, totalCoins: 0, bestLevel: 1, currentLevel: 1, completedShifts: 0, soundOn: true, tutorialComplete: false };
   let bridge = null;
   let bridgeReady = false;
   let audioAllowed = true;
@@ -46,6 +50,9 @@
   let lastToast = '';
   let resizeWidth = 0;
   let resizeHeight = 0;
+  let interstitialWatchdog = null;
+  let staticWorldCanvas = null;
+  const pendingAnalyticsEvents = [];
 
   const pickupPoints = [
     { x: 820, y: 260, name: 'Market Gate' },
@@ -79,6 +86,52 @@
     const dx = a.x - b.x, dy = a.y - b.y;
     return Math.sqrt(dx * dx + dy * dy);
   }
+  function sendAnalyticsRecord(record) {
+    if (!bridgeReady || !bridge || !bridge.analytics || typeof bridge.analytics.send !== 'function') return;
+    try {
+      bridge.analytics.send(record.name, record.data);
+    } catch (error) {
+      console.warn('Playgama analytics event failed:', record.name, error);
+    }
+  }
+  function trackEvent(name, data) {
+    const payload = Object.assign({
+      game_version: '1.2.0',
+      level: game.level
+    }, data || {});
+    const record = { name: name, data: payload };
+    if (bridge && bridge.analytics && typeof bridge.analytics.send === 'function') {
+      if (bridgeReady) sendAnalyticsRecord(record);
+      else if (pendingAnalyticsEvents.length < 100) pendingAnalyticsEvents.push(record);
+    }
+  }
+  function flushAnalyticsQueue() {
+    if (!bridgeReady || !bridge || !bridge.analytics || typeof bridge.analytics.send !== 'function') return;
+    while (pendingAnalyticsEvents.length) sendAnalyticsRecord(pendingAnalyticsEvents.shift());
+  }
+  const TUTORIAL_STEPS = [
+    'DRIVE: Hold GO or W / ↑ to move. Use LEFT / RIGHT or A / D to steer.',
+    'PICK UP: Follow the gold marker. Get close, then tap PICK UP or press E.',
+    'DROP OFF: Follow the gold marker to the destination, then tap DROP OFF or press E.',
+    'NICE RIDE: One more passenger delivery completes your first shift.'
+  ];
+  function setTutorialStep(step) {
+    if (!game.tutorialActive || !ui.tutorialHint || !ui.tutorialText) return;
+    const nextStep = clamp(Math.floor(step), 0, TUTORIAL_STEPS.length - 1);
+    if (game.tutorialStep === nextStep && !ui.tutorialHint.hidden) return;
+    game.tutorialStep = nextStep;
+    ui.tutorialText.textContent = TUTORIAL_STEPS[nextStep];
+    ui.tutorialHint.hidden = false;
+    trackEvent('tutorial_step', { step: nextStep + 1 });
+  }
+  function skipTutorial() {
+    if (!game.tutorialActive) return;
+    game.tutorialActive = false;
+    save.tutorialComplete = true;
+    if (ui.tutorialHint) ui.tutorialHint.hidden = true;
+    trackEvent('tutorial_skipped', { level: game.level });
+    saveProgress();
+  }
   function rand(seed) {
     let x = Math.sin(seed * 127.1 + 311.7) * 43758.5453;
     return x - Math.floor(x);
@@ -107,7 +160,16 @@
     ui.time.style.color = game.time < 25 ? '#ff7770' : '';
     if (game.target) {
       const action = game.phase === 'pickup' ? 'PICK UP' : 'DROP OFF';
-      const near = distance(player, game.target) < 92;
+      const targetDistance = distance(player, game.target);
+      const near = targetDistance < 92;
+      const targetBearing = Math.atan2(game.target.x - player.x, player.y - game.target.y);
+      const relativeBearing = Math.atan2(Math.sin(targetBearing - player.angle), Math.cos(targetBearing - player.angle));
+      ui.navArrow.hidden = false;
+      ui.navDistance.hidden = false;
+      ui.navArrow.style.transform = 'rotate(' + (relativeBearing * 180 / Math.PI).toFixed(1) + 'deg)';
+      ui.navDistance.textContent = targetDistance >= 1000
+        ? (targetDistance / 1000).toFixed(1) + ' km'
+        : Math.round(targetDistance) + ' m';
       ui.missionIcon.textContent = game.phase === 'pickup' ? '●' : '◆';
       ui.mission.textContent = game.phase === 'pickup'
         ? 'Find passenger at ' + game.target.name
@@ -119,6 +181,8 @@
     } else {
       ui.mission.textContent = 'Complete your shift';
       ui.hint.textContent = '';
+      ui.navArrow.hidden = true;
+      ui.navDistance.hidden = true;
       ui.interact.textContent = 'PICK UP';
       ui.interact.disabled = true;
     }
@@ -162,7 +226,8 @@
       bestLevel: save.bestLevel,
       currentLevel: save.currentLevel,
       completedShifts: save.completedShifts,
-      soundOn: save.soundOn
+      soundOn: save.soundOn,
+      tutorialComplete: save.tutorialComplete
     }).then(function () { return true; }).catch(function () { return false; });
   }
   function loadProgress() {
@@ -176,6 +241,7 @@
         game.level = save.currentLevel;
         save.completedShifts = Number(data.completedShifts) || 0;
         if (typeof data.soundOn === 'boolean') soundOn = data.soundOn;
+        if (typeof data.tutorialComplete === 'boolean') save.tutorialComplete = data.tutorialComplete;
       }
     }).catch(function () {});
   }
@@ -212,14 +278,21 @@
             else if (game.state === 'playing') playMusic();
           });
           bridge.on(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, function (state) {
-            if (game.adWait && (state === 'closed' || state === 'failed')) {
-              game.adWait = false;
-              beginShift();
+            if (state === 'opened') {
+              game.adOpenedAt = Date.now();
+              trackEvent('interstitial_opened', { placement: 'between_shifts' });
+            } else if (state === 'closed' || state === 'failed') {
+              completeInterstitial(state);
             }
           });
           bridge.on(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, function (state) {
             if (!game.rewardPending) return;
+            if (state === 'opened') {
+              trackEvent('rewarded_opened', { placement: 'double_fare' });
+              return;
+            }
             if (state === 'rewarded' && !game.rewardGranted) {
+              trackEvent('rewarded_granted', { placement: 'double_fare', original_fare: game.rewardOriginalFare });
               game.rewardGranted = true;
               const bonus = game.rewardOriginalFare;
               game.fare += bonus;
@@ -230,6 +303,7 @@
               saveProgress();
               toast('DOUBLE FARE! +' + money(bonus));
             } else if (state === 'closed' || state === 'failed') {
+              trackEvent(state === 'failed' ? 'rewarded_failed' : 'rewarded_closed', { placement: 'double_fare', reward_granted: game.rewardGranted });
               game.rewardPending = false;
               if (!game.rewardGranted) ui.rewardNote.textContent = 'No reward this time. Your original fare is safe.';
               ui.doubleFare.disabled = game.rewardGranted;
@@ -239,6 +313,10 @@
         return loadProgress();
       }).then(function () {
         if (typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(100);
+        trackEvent('game_ready', {
+          platform_id: bridge.platform && bridge.platform.id ? bridge.platform.id : 'unknown'
+        });
+        flushAnalyticsQueue();
         if (bridge.platform && bridge.PLATFORM_MESSAGE) {
           return bridge.platform.sendMessage(bridge.PLATFORM_MESSAGE.GAME_READY).catch(function () {});
         }
@@ -256,7 +334,8 @@
   function createTraffic() {
     traffic.length = 0;
     const colors = ['#f2c84f', '#d85f4b', '#5b9ed8', '#e9eee5', '#9b7bca', '#d3a66e'];
-    for (let i = 0; i < 12; i++) {
+    const trafficCount = game.level === 1 ? 8 : 12;
+    for (let i = 0; i < trafficCount; i++) {
       const vertical = i % 2 === 0;
       const road = WORLD.roads[(i * 3 + 1) % WORLD.roads.length];
       traffic.push({
@@ -265,7 +344,7 @@
         x: vertical ? road + (i % 4 < 2 ? -39 : 39) : -260 + rand(i + 7) * 2860,
         y: vertical ? -260 + rand(i + 2) * 2860 : road + (i % 4 < 2 ? -39 : 39),
         dir: i % 4 < 2 ? 1 : -1,
-        speed: 58 + rand(i + 21) * (24 + Math.min(game.level, 10) * 2),
+        speed: game.level === 1 ? 46 + rand(i + 21) * 22 : 58 + rand(i + 21) * (24 + Math.min(game.level, 10) * 2),
         color: colors[i % colors.length],
         hitCooldown: 0
       });
@@ -287,13 +366,18 @@
   function beginShift() {
     game.level = Math.max(1, save.currentLevel || game.level);
     game.state = 'playing';
-    game.time = Math.max(150, 185 - (game.level - 1) * 2);
+    game.passengers = game.level === 1 ? 2 : 3;
+    game.time = game.level === 1 ? 220 : Math.max(150, 185 - (game.level - 1) * 2);
     game.fare = 0;
     game.delivered = 0;
     game.shiftCoins = 0;
     game.collisions = 0;
     game.cruise = false;
     game.elapsed = 0;
+    game.distance = 0;
+    game.firstMoveSent = false;
+    game.shiftResultTracked = false;
+    game.missionStartDistance = 0;
     game.missionIndex = 0;
     player.x = 820;
     player.y = 820;
@@ -303,21 +387,42 @@
     player.invulnerable = 0;
     keys.up = keys.down = keys.left = keys.right = false;
     missions.length = 0;
-    for (let i = 0; i < 3; i++) {
-      const pickup = pickupPoints[(game.level * 2 + i * 3) % pickupPoints.length];
-      let drop = dropPoints[(game.level + i * 2 + 2) % dropPoints.length];
-      if (distance(pickup, drop) < 400) drop = dropPoints[(game.level + i * 2 + 5) % dropPoints.length];
-      missions.push({ pickup: pickup, drop: drop, baseFare: 120 + game.level * 18 + i * 15 });
+    if (game.level === 1) {
+      // A short, deterministic first route reduces early navigation friction.
+      missions.push(
+        { pickup: pickupPoints[1], drop: dropPoints[2], baseFare: 138 },
+        { pickup: pickupPoints[0], drop: dropPoints[7], baseFare: 153 }
+      );
+    } else {
+      for (let i = 0; i < game.passengers; i++) {
+        const pickup = pickupPoints[(game.level * 2 + i * 3) % pickupPoints.length];
+        let drop = dropPoints[(game.level + i * 2 + 2) % dropPoints.length];
+        if (distance(pickup, drop) < 400) drop = dropPoints[(game.level + i * 2 + 5) % dropPoints.length];
+        missions.push({ pickup: pickup, drop: drop, baseFare: 120 + game.level * 18 + i * 15 });
+      }
     }
     createTraffic();
     createCoins();
     game.phase = 'pickup';
     game.target = missions[0].pickup;
+    game.tutorialActive = game.level === 1 && !save.tutorialComplete;
+    game.tutorialStep = -1;
+    if (ui.tutorialHint) ui.tutorialHint.hidden = true;
+    if (game.tutorialActive) {
+      trackEvent('tutorial_started', { level: game.level });
+      setTutorialStep(0);
+    }
     showScreen(null);
     ui.pause.hidden = false;
     ui.hud.style.visibility = '';
     ui.mission.style.visibility = '';
     updateHud();
+    trackEvent('shift_started', {
+      required_deliveries: game.passengers,
+      timer_seconds: game.time,
+      traffic_count: traffic.length,
+      first_shift: game.level === 1
+    });
     sendPlatformMessage('LEVEL_STARTED', { level: game.level });
     sendPlatformMessage('GAMEPLAY_STARTED', { level: game.level });
     playMusic();
@@ -399,6 +504,27 @@
       level: game.level, score: game.fare, reason: reason || 'complete'
     });
     sendPlatformMessage('GAMEPLAY_STOPPED', { level: game.level });
+    if (!game.shiftResultTracked) {
+      game.shiftResultTracked = true;
+      trackEvent(success ? 'shift_completed' : 'shift_failed', {
+        reason: reason || (success ? 'complete' : 'unknown'),
+        elapsed_seconds: Math.round(game.elapsed),
+        remaining_time_seconds: Math.max(0, Math.round(game.time)),
+        passengers_delivered: game.delivered,
+        passengers_required: game.passengers,
+        collisions: game.collisions,
+        auto_health: player.health,
+        distance_units: Math.round(game.distance),
+        fare: game.fare,
+        coins: game.shiftCoins
+      });
+    }
+    if (success && game.level === 1) {
+      if (game.tutorialActive) trackEvent('tutorial_completed', { level: game.level });
+      game.tutorialActive = false;
+      save.tutorialComplete = true;
+    }
+    if (ui.tutorialHint) ui.tutorialHint.hidden = true;
     if (success) {
       save.completedShifts += 1;
       save.bestLevel = Math.max(save.bestLevel, game.level);
@@ -411,10 +537,10 @@
     ui.resultEyebrow.textContent = success ? 'SHIFT COMPLETE' : 'SHIFT OVER';
     ui.resultTitle.textContent = success ? 'NICE DRIVING!' : 'TOUGH RIDE!';
     ui.resultDescription.textContent = success
-      ? 'Three passengers delivered. The city is moving because of you.'
+      ? (game.level === 1 ? 'Two passengers delivered. Your first shift is complete!' : 'Three passengers delivered. The city is moving because of you.')
       : (reason === 'time' ? 'The meter ran out. Take a breath and try again.' : 'Too many bumps. The next shift is yours to win.');
     ui.resultFare.textContent = money(game.fare);
-    ui.resultPassengers.textContent = game.delivered + ' / 3';
+    ui.resultPassengers.textContent = game.delivered + ' / ' + game.passengers;
     ui.resultCoins.textContent = String(game.shiftCoins);
     ui.resultBest.textContent = money(save.bestFare);
     ui.doubleFare.disabled = true;
@@ -430,18 +556,53 @@
     }
     ui.next.textContent = success ? 'NEXT SHIFT ↗' : 'TRY AGAIN ↗';
     ui.bestScore.textContent = 'BEST SHIFT: ' + money(save.bestFare);
+    if (bridgeReady && bridge.advertisement && bridge.advertisement.isInterstitialSupported &&
+        typeof bridge.advertisement.preloadInterstitial === 'function') {
+      try {
+        bridge.advertisement.preloadInterstitial('between_shifts');
+        trackEvent('interstitial_preload_requested', { placement: 'between_shifts' });
+      } catch (error) {
+        trackEvent('interstitial_preload_failed', { placement: 'between_shifts' });
+      }
+    }
     showScreen(ui.result);
     saveProgress();
+  }
+  function completeInterstitial(status) {
+    if (!game.adWait) return;
+    game.adWait = false;
+    if (interstitialWatchdog) {
+      clearTimeout(interstitialWatchdog);
+      interstitialWatchdog = null;
+    }
+    const endAt = Date.now();
+    const startedAt = game.adOpenedAt || game.adWaitStartedAt || endAt;
+    trackEvent('interstitial_' + status, {
+      placement: 'between_shifts',
+      duration_ms: Math.max(0, endAt - startedAt)
+    });
+    game.adOpenedAt = 0;
+    game.adWaitStartedAt = 0;
+    beginShift();
   }
   function advanceShift() {
     // finishShift already stores the next level on success, or the same level on failure.
     game.level = Math.max(1, save.currentLevel || game.level);
     if (bridgeReady && bridge.advertisement && bridge.advertisement.isInterstitialSupported) {
       game.adWait = true;
+      game.adWaitStartedAt = Date.now();
+      trackEvent('interstitial_requested', { placement: 'between_shifts' });
+      if (interstitialWatchdog) clearTimeout(interstitialWatchdog);
+      interstitialWatchdog = setTimeout(function () {
+        completeInterstitial('timeout');
+      }, 18000);
       try {
         bridge.advertisement.showInterstitial('between_shifts');
         return;
-      } catch (error) { game.adWait = false; }
+      } catch (error) {
+        completeInterstitial('request_error');
+        return;
+      }
     }
     beginShift();
   }
@@ -452,8 +613,17 @@
       return;
     }
     if (game.phase === 'pickup') {
+      const pickupName = game.target.name;
       game.phase = 'drop';
       game.target = missions[game.missionIndex].drop;
+      game.missionStartDistance = game.distance;
+      trackEvent('passenger_pickup', {
+        mission_number: game.missionIndex + 1,
+        pickup: pickupName,
+        drop: game.target.name,
+        elapsed_seconds: Math.round(game.elapsed)
+      });
+      if (game.tutorialActive && game.tutorialStep < 2) setTutorialStep(2);
       playSound('sfx-command.ogg');
       toast('PASSENGER ON BOARD — DRIVE TO ' + game.target.name.toUpperCase());
     } else {
@@ -463,10 +633,21 @@
       const earned = mission.baseFare + timeBonus + tip;
       game.fare += earned;
       game.delivered += 1;
+      trackEvent('passenger_delivered', {
+        mission_number: game.missionIndex + 1,
+        destination: game.target.name,
+        fare_earned: earned,
+        total_fare: game.fare,
+        remaining_time_seconds: Math.max(0, Math.round(game.time)),
+        auto_health: player.health,
+        collisions: game.collisions,
+        trip_distance_units: Math.round(game.distance - game.missionStartDistance)
+      });
       game.missionIndex += 1;
+      if (game.tutorialActive && game.delivered === 1) setTutorialStep(3);
       playSound('sfx-turn-end.ogg');
       toast('RIDE COMPLETE! +' + money(earned));
-      if (game.delivered >= 3) {
+      if (game.delivered >= game.passengers) {
         game.target = null;
         updateHud();
         setTimeout(function () {
@@ -485,10 +666,12 @@
     game.rewardOriginalFare = game.fare;
     ui.doubleFare.disabled = true;
     ui.rewardNote.textContent = 'Waiting for the reward ad...';
+    trackEvent('rewarded_requested', { placement: 'double_fare', original_fare: game.rewardOriginalFare });
     try {
       bridge.advertisement.showRewarded('double_fare');
     } catch (error) {
       game.rewardPending = false;
+      trackEvent('rewarded_request_error', { placement: 'double_fare' });
       ui.doubleFare.disabled = false;
       ui.rewardNote.textContent = 'Reward video is unavailable right now.';
     }
@@ -537,6 +720,15 @@
       }
     }
     game.distance += Math.abs(player.x - oldX) + Math.abs(player.y - oldY);
+    if (!game.firstMoveSent && game.distance >= 35) {
+      game.firstMoveSent = true;
+      trackEvent('first_move', {
+        elapsed_seconds: Math.round(game.elapsed),
+        distance_units: Math.round(game.distance),
+        on_road: onRoad
+      });
+      if (game.tutorialActive && game.tutorialStep === 0) setTutorialStep(1);
+    }
 
     traffic.forEach((car) => {
       if (car.vertical) {
@@ -551,8 +743,9 @@
       car.hitCooldown = Math.max(0, car.hitCooldown - dt);
       if (car.hitCooldown <= 0 && player.invulnerable <= 0 && Math.hypot(player.x - car.x, player.y - car.y) < 54) {
         player.speed *= -0.28;
-        player.health = Math.max(0, player.health - 10);
-        player.invulnerable = 1.5;
+        const collisionDamage = game.level === 1 ? 6 : 10;
+        player.health = Math.max(0, player.health - collisionDamage);
+        player.invulnerable = game.level === 1 ? 2.2 : 1.5;
         car.hitCooldown = 1.8;
         game.collisions += 1;
         playSound('sfx-attack.ogg');
@@ -581,34 +774,35 @@
     c.arcTo(x, y, x + w, y, radius);
     c.closePath();
   }
-  function drawBuilding(x, y, seed) {
+  function drawBuilding(x, y, seed, targetContext) {
+    const c = targetContext || ctx;
     const palette = ['#d5ad7c', '#b98f72', '#d8c19a', '#9aaf9b', '#c5a0a0', '#c5b08c'];
     const width = 210 + rand(seed + 3) * 100;
     const height = 160 + rand(seed + 5) * 105;
     const color = palette[Math.floor(rand(seed + 7) * palette.length)];
-    ctx.fillStyle = 'rgba(10,20,18,.17)';
-    roundedRect(ctx, x + 8, y + 10, width, height, 10);
-    ctx.fill();
-    ctx.fillStyle = color;
-    roundedRect(ctx, x, y, width, height, 9);
-    ctx.fill();
-    ctx.fillStyle = 'rgba(65,55,43,.16)';
-    ctx.fillRect(x + 12, y + 12, width - 24, 9);
-    ctx.fillStyle = '#655b4d';
-    ctx.fillRect(x + 18, y + height - 35, width - 36, 24);
-    ctx.fillStyle = '#f1d994';
+    c.fillStyle = 'rgba(10,20,18,.17)';
+    roundedRect(c, x + 8, y + 10, width, height, 10);
+    c.fill();
+    c.fillStyle = color;
+    roundedRect(c, x, y, width, height, 9);
+    c.fill();
+    c.fillStyle = 'rgba(65,55,43,.16)';
+    c.fillRect(x + 12, y + 12, width - 24, 9);
+    c.fillStyle = '#655b4d';
+    c.fillRect(x + 18, y + height - 35, width - 36, 24);
+    c.fillStyle = '#f1d994';
     for (let wx = x + 24; wx < x + width - 30; wx += 48) {
-      ctx.fillRect(wx, y + 42, 25, 34);
-      ctx.fillStyle = '#7f9a94';
-      ctx.fillRect(wx + 3, y + 45, 19, 28);
-      ctx.fillStyle = '#f1d994';
-      ctx.fillRect(wx, y + height - 81, 25, 32);
+      c.fillRect(wx, y + 42, 25, 34);
+      c.fillStyle = '#7f9a94';
+      c.fillRect(wx + 3, y + 45, 19, 28);
+      c.fillStyle = '#f1d994';
+      c.fillRect(wx, y + height - 81, 25, 32);
     }
-    ctx.fillStyle = '#e9ce83';
-    ctx.font = 'bold 13px system-ui';
-    ctx.fillText(['TEA', 'BAZAAR', 'MOBILE', 'PHARMACY', 'SWEETS'][Math.floor(rand(seed + 9) * 5)], x + 20, y + height - 19);
-    ctx.fillStyle = 'rgba(255,255,255,.22)';
-    ctx.fillRect(x + width - 30, y + 15, 9, height - 55);
+    c.fillStyle = '#e9ce83';
+    c.font = 'bold 13px system-ui';
+    c.fillText(['TEA', 'BAZAAR', 'MOBILE', 'PHARMACY', 'SWEETS'][Math.floor(rand(seed + 9) * 5)], x + 20, y + height - 19);
+    c.fillStyle = 'rgba(255,255,255,.22)';
+    c.fillRect(x + width - 30, y + 15, 9, height - 55);
   }
 
   function getBuildingLayout(gx, gy) {
@@ -664,56 +858,78 @@
     });
   }
 
-  function drawTree(x, y, seed) {
-    ctx.fillStyle = 'rgba(5,20,15,.18)';
-    ctx.beginPath(); ctx.ellipse(x + 5, y + 9, 24, 14, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = '#755c40'; ctx.fillRect(x - 4, y - 5, 8, 28);
-    ctx.fillStyle = ['#397d56', '#4c8c5a', '#347451'][Math.floor(rand(seed) * 3)];
-    ctx.beginPath(); ctx.arc(x, y - 12, 23, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = 'rgba(255,255,255,.1)';
-    ctx.beginPath(); ctx.arc(x - 7, y - 20, 9, 0, Math.PI * 2); ctx.fill();
+  function drawTree(x, y, seed, targetContext) {
+    const c = targetContext || ctx;
+    c.fillStyle = 'rgba(5,20,15,.18)';
+    c.beginPath(); c.ellipse(x + 5, y + 9, 24, 14, 0, 0, Math.PI * 2); c.fill();
+    c.fillStyle = '#755c40'; c.fillRect(x - 4, y - 5, 8, 28);
+    c.fillStyle = ['#397d56', '#4c8c5a', '#347451'][Math.floor(rand(seed) * 3)];
+    c.beginPath(); c.arc(x, y - 12, 23, 0, Math.PI * 2); c.fill();
+    c.fillStyle = 'rgba(255,255,255,.1)';
+    c.beginPath(); c.arc(x - 7, y - 20, 9, 0, Math.PI * 2); c.fill();
   }
-  function drawRoads() {
-    ctx.fillStyle = '#65836a';
-    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+  function drawRoads(targetContext) {
+    const c = targetContext || ctx;
+    c.fillStyle = '#65836a';
+    c.fillRect(0, 0, WORLD.width, WORLD.height);
     buildingLayouts.forEach(function (building) {
-      drawBuilding(building.x, building.y, building.seed);
-      drawTree(building.right - 38, building.y + 55, building.gx * 17 + building.gy * 3 + 23);
-      drawTree(building.x + 25, building.bottom - 28, building.gx * 11 + building.gy * 29 + 7);
+      drawBuilding(building.x, building.y, building.seed, c);
+      drawTree(building.right - 38, building.y + 55, building.gx * 17 + building.gy * 3 + 23, c);
+      drawTree(building.x + 25, building.bottom - 28, building.gx * 11 + building.gy * 29 + 7, c);
     });
-    ctx.fillStyle = '#343f42';
+    c.fillStyle = '#343f42';
     WORLD.roads.forEach((road) => {
-      ctx.fillRect(road - WORLD.roadWidth / 2, 0, WORLD.roadWidth, WORLD.height);
-      ctx.fillRect(0, road - WORLD.roadWidth / 2, WORLD.width, WORLD.roadWidth);
+      c.fillRect(road - WORLD.roadWidth / 2, 0, WORLD.roadWidth, WORLD.height);
+      c.fillRect(0, road - WORLD.roadWidth / 2, WORLD.width, WORLD.roadWidth);
     });
-    ctx.fillStyle = '#465255';
+    c.fillStyle = '#465255';
     WORLD.roads.forEach((road) => {
-      ctx.fillRect(road - WORLD.roadWidth / 2, 0, 8, WORLD.height);
-      ctx.fillRect(road + WORLD.roadWidth / 2 - 8, 0, 8, WORLD.height);
-      ctx.fillRect(0, road - WORLD.roadWidth / 2, WORLD.width, 8);
-      ctx.fillRect(0, road + WORLD.roadWidth / 2 - 8, WORLD.width, 8);
+      c.fillRect(road - WORLD.roadWidth / 2, 0, 8, WORLD.height);
+      c.fillRect(road + WORLD.roadWidth / 2 - 8, 0, 8, WORLD.height);
+      c.fillRect(0, road - WORLD.roadWidth / 2, WORLD.width, 8);
+      c.fillRect(0, road + WORLD.roadWidth / 2 - 8, WORLD.width, 8);
     });
-    ctx.strokeStyle = 'rgba(247,220,133,.75)';
-    ctx.lineWidth = 3;
-    ctx.setLineDash([24, 24]);
+    c.strokeStyle = 'rgba(247,220,133,.75)';
+    c.lineWidth = 3;
+    c.setLineDash([24, 24]);
     WORLD.roads.forEach((road) => {
-      ctx.beginPath(); ctx.moveTo(road, 0); ctx.lineTo(road, WORLD.height); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(0, road); ctx.lineTo(WORLD.width, road); ctx.stroke();
+      c.beginPath(); c.moveTo(road, 0); c.lineTo(road, WORLD.height); c.stroke();
+      c.beginPath(); c.moveTo(0, road); c.lineTo(WORLD.width, road); c.stroke();
     });
-    ctx.setLineDash([]);
+    c.setLineDash([]);
     WORLD.roads.forEach((x) => WORLD.roads.forEach((y) => {
-      ctx.fillStyle = 'rgba(247,247,225,.57)';
+      c.fillStyle = 'rgba(247,247,225,.57)';
       for (let i = -3; i <= 3; i++) {
-        ctx.fillRect(x - 83 + i * 19, y - 78, 11, 3);
-        ctx.fillRect(x - 83 + i * 19, y + 75, 11, 3);
-        ctx.fillRect(x - 78, y - 83 + i * 19, 3, 11);
-        ctx.fillRect(x + 75, y - 83 + i * 19, 3, 11);
+        c.fillRect(x - 83 + i * 19, y - 78, 11, 3);
+        c.fillRect(x - 83 + i * 19, y + 75, 11, 3);
+        c.fillRect(x - 78, y - 83 + i * 19, 3, 11);
+        c.fillRect(x + 75, y - 83 + i * 19, 3, 11);
       }
     }));
-    ctx.fillStyle = 'rgba(12,36,28,.23)';
-    ctx.fillRect(0, 0, WORLD.width, 16);
-    ctx.fillRect(0, WORLD.height - 16, WORLD.width, 16);
+    c.fillStyle = 'rgba(12,36,28,.23)';
+    c.fillRect(0, 0, WORLD.width, 16);
+    c.fillRect(0, WORLD.height - 16, WORLD.width, 16);
   }
+  function buildStaticWorldCache() {
+    try {
+      const cache = document.createElement('canvas');
+      const deviceMemory = Number(window.navigator && window.navigator.deviceMemory) || 0;
+      const cacheScale = deviceMemory > 0 && deviceMemory <= 4
+        ? 0.65
+        : ((window.devicePixelRatio || 1) > 1.5 ? 0.75 : 1);
+      cache.width = Math.max(1, Math.round(WORLD.width * cacheScale));
+      cache.height = Math.max(1, Math.round(WORLD.height * cacheScale));
+      const cacheContext = cache.getContext('2d', { alpha: false });
+      if (!cacheContext) throw new Error('Canvas 2D context unavailable');
+      cacheContext.scale(cacheScale, cacheScale);
+      drawRoads(cacheContext);
+      staticWorldCanvas = cache;
+    } catch (error) {
+      staticWorldCanvas = null;
+      console.warn('Static city cache unavailable; using direct rendering.', error);
+    }
+  }
+
   function drawCoin(coin, now) {
     if (coin.taken) return;
     const pulse = 1 + Math.sin(now * 0.005 + coin.phase) * 0.12;
@@ -806,10 +1022,8 @@
     const centerX = x + size / 2;
     const centerY = y + size / 2;
 
-    // Keep the player fixed at the centre and rotate the world opposite to
-    // the vehicle's heading. This creates a player-up / rotating minimap.
     ctx.save();
-    ctx.fillStyle = 'rgba(8,24,26,.78)';
+    ctx.fillStyle = 'rgba(8,24,26,.82)';
     roundedRect(ctx, x - 7, y - 7, size + 14, size + 14, 10);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255,255,255,.2)';
@@ -822,44 +1036,14 @@
     ctx.clip();
     ctx.fillStyle = '#294c3f';
     ctx.fillRect(x, y, size, size);
-
     ctx.translate(centerX, centerY);
     ctx.rotate(-player.angle);
     ctx.scale(scale, scale);
     ctx.translate(-player.x, -player.y);
 
-    ctx.fillStyle = '#709270';
-    ctx.fillRect(0, 0, WORLD.width, WORLD.height);
+    if (staticWorldCanvas) ctx.drawImage(staticWorldCanvas, 0, 0, WORLD.width, WORLD.height);
+    else drawRoads();
 
-    // Buildings give the minimap useful street-block context.
-    ctx.fillStyle = '#526b56';
-    buildingLayouts.forEach(function (building) {
-      ctx.fillRect(building.x, building.y, building.width, building.height);
-    });
-
-    ctx.fillStyle = '#465255';
-    WORLD.roads.forEach(function (road) {
-      ctx.fillRect(road - WORLD.roadWidth / 2, 0, WORLD.roadWidth, WORLD.height);
-      ctx.fillRect(0, road - WORLD.roadWidth / 2, WORLD.width, WORLD.roadWidth);
-    });
-
-    // Subtle lane guides help players judge intersections while turning.
-    ctx.strokeStyle = 'rgba(247,220,133,.55)';
-    ctx.lineWidth = 7;
-    ctx.setLineDash([52, 52]);
-    WORLD.roads.forEach(function (road) {
-      ctx.beginPath();
-      ctx.moveTo(road, 0);
-      ctx.lineTo(road, WORLD.height);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(0, road);
-      ctx.lineTo(WORLD.width, road);
-      ctx.stroke();
-    });
-    ctx.setLineDash([]);
-
-    // Traffic is shown as small muted markers; the current objective is brighter.
     ctx.fillStyle = '#d5a36b';
     traffic.forEach(function (car) {
       ctx.beginPath();
@@ -882,7 +1066,6 @@
     }
     ctx.restore();
 
-    // The player marker stays pointed upward while the map rotates beneath it.
     ctx.save();
     ctx.translate(centerX, centerY);
     ctx.fillStyle = '#55e0a0';
@@ -907,6 +1090,26 @@
     ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = 'bold 9px system-ui'; ctx.textAlign = 'left';
     ctx.fillText('AUTO HEALTH', x, y - 5);
   }
+  function drawWorld(now) {
+    const viewWidth = window.innerWidth;
+    const viewHeight = window.innerHeight;
+    game.cameraX = clamp(player.x - viewWidth / 2, 0, Math.max(0, WORLD.width - viewWidth));
+    game.cameraY = clamp(player.y - viewHeight / 2, 0, Math.max(0, WORLD.height - viewHeight));
+
+    ctx.save();
+    ctx.translate(-game.cameraX, -game.cameraY);
+    if (staticWorldCanvas) ctx.drawImage(staticWorldCanvas, 0, 0, WORLD.width, WORLD.height);
+    else drawRoads();
+    roadCoins.forEach(function (coin) { drawCoin(coin, now); });
+    drawPassengerMarker(now);
+    traffic.forEach(drawTrafficCar);
+    drawAuto(player.x, player.y, player.angle, '#1f9b63', true);
+    ctx.restore();
+
+    drawMiniMap();
+    drawHealthBar();
+  }
+
   function render(now) {
     const w = window.innerWidth, h = window.innerHeight;
     if (resizeWidth !== w || resizeHeight !== h) {
@@ -1009,7 +1212,9 @@
     saveProgress();
     showScreen(ui.start);
     ui.bestScore.textContent = 'BEST SHIFT: ' + money(save.bestFare);
+    if (ui.tutorialHint) ui.tutorialHint.hidden = true;
   });
+  ui.tutorialSkip.addEventListener('click', skipTutorial);
   ui.doubleFare.addEventListener('click', handleRewardedAd);
   ui.sound.addEventListener('click', function () {
     soundOn = !soundOn;
@@ -1019,6 +1224,7 @@
     saveProgress();
   });
 
+  buildStaticWorldCache();
   setupControls();
   updateSoundButton();
   updateHud();

@@ -6,8 +6,8 @@ A lightweight, top-down HTML5 arcade driving game. Pick up passengers, navigate 
 
 - **Desktop:** W / ↑ accelerate, S / ↓ brake or reverse, A / ← steer left, D / → steer right, E / Enter interact, H horn, C toggle cruise control, P pause.
 - **Mobile:** rotate to landscape; use the on-screen steer, GO, BRAKE and PICK UP / DROP OFF controls.
-- **Navigation:** the minimap is player-up; your marker stays pointed forward while nearby streets rotate with your heading.
-- Complete three passenger rides in each shift. Earn fares, collect coins and keep your auto healthy.
+- **Navigation:** the player-up minimap keeps your marker pointing forward while nearby streets rotate with your heading. A live direction arrow and distance readout guide each pickup and drop-off.
+- Complete two guided rides in the first shift, then three passenger rides per shift. Earn fares, collect coins and keep your auto healthy.
 
 ## Run locally
 
@@ -19,12 +19,22 @@ python -m http.server 8000
 
 Open http://localhost:8000.
 
+## V1.2 quality update
+
+- First-run contextual tutorial with a persistent completion flag in Bridge Storage.
+- Beginner shift: two short guided rides, a 220-second timer, lighter traffic and reduced collision damage. Later shifts keep the existing three-ride progression.
+- Playgama Bridge custom analytics for first movement, pickups, deliveries, shift outcomes, tutorial steps and ad lifecycle states.
+- Interstitial preloading between shifts plus a timeout fallback so a missing ad callback does not trap the player on the result screen.
+- Destination bearing and distance readouts, with a player-up rotating minimap.
+- Static city geometry is cached once and reused by the world renderer and minimap to reduce repeated draw work.
+
 ## Playgama
 
 - HTML5 Canvas 2D, vanilla JavaScript; no game engine build step.
 - Official Playgama Bridge v2 loads from the required SDK CDN.
 - Bridge Storage is used for persistent progress. The game does not directly call localStorage, sessionStorage, IndexedDB or cookies.
-- Interstitial ads are requested only between shifts; rewarded video is optional and doubles the completed shift fare only after Bridge reports the rewarded state.
+- Interstitial ads are requested only between shifts; rewarded video is optional and doubles the completed shift fare only after Bridge reports the rewarded state. Ad request/open/close/failure events are tracked through Bridge analytics.
+- Bridge's automatic `gameplay_30s` and `gameplay_60s` milestones are measured from `GAME_READY`; custom `first_move` records when the player actually starts driving.
 - Game resources and OGG audio files are included in the archive. The only runtime SDK request is the official Playgama Bridge script.
 - See playgama-bridge-config.json and audio/CREDITS.md.
 
@@ -39,7 +49,7 @@ Open http://localhost:8000.
 
 ## Validation
 
-Run npm run check with Node.js installed. GitHub Actions runs the same checks on pushes.
+Run npm run check with Node.js installed. GitHub Actions runs the same checks on pushes, including V1.2 onboarding, analytics, ad lifecycle, navigation and render-cache assertions.
 
 ## Audio licenses
 

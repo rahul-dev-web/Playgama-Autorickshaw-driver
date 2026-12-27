@@ -32,6 +32,24 @@ assert.ok(game.includes('ctx.rotate(-player.angle)'), 'Player-up rotating minima
 assert.ok(game.includes('const visibleWorld = 1200'), 'Player-up minimap zoom scale is missing');
 assert.ok(game.includes('function isBuildingBlocked'), 'Solid building collision is missing');
 assert.ok(game.includes('halfVehicleWidth') && game.includes('halfVehicleLength') && game.includes('localX') && game.includes('localY'), 'Rotated vehicle/building collision geometry is incomplete');
-assert.ok(game.includes('Math.max(150, 185 - (game.level - 1) * 2)'), 'Beginner shift timer was not increased');
-assert.ok(game.includes('player.health - 10'), 'Traffic collision damage was not reduced');
-console.log('Validation passed: required files, bundled audio, Bridge integration and save policy.');
+assert.ok(game.includes("game.time = game.level === 1 ? 220 : Math.max(150, 185 - (game.level - 1) * 2)"), 'First shift timer tuning is missing');
+assert.ok(game.includes("game.passengers = game.level === 1 ? 2 : 3"), 'First shift two-ride onboarding is missing');
+assert.ok(game.includes("const trafficCount = game.level === 1 ? 8 : 12"), 'First shift traffic reduction is missing');
+assert.ok(game.includes("const collisionDamage = game.level === 1 ? 6 : 10"), 'First shift collision tuning is missing');
+assert.ok(game.includes("bridge.analytics.send(record.name, record.data)"), 'Playgama custom analytics integration is missing');
+for (const eventName of ['first_move', 'passenger_pickup', 'passenger_delivered', 'shift_started', 'shift_completed', 'shift_failed', 'interstitial_requested', 'interstitial_opened', 'interstitial_failed', 'rewarded_requested', 'rewarded_granted']) {
+  assert.ok(game.includes(eventName), 'Missing gameplay analytics event: ' + eventName);
+}
+assert.ok(game.includes('preloadInterstitial'), 'Interstitial preloading is missing');
+assert.ok(game.includes("completeInterstitial('timeout')"), 'Interstitial timeout fallback is missing');
+assert.ok(game.includes('ctx.rotate(-player.angle)'), 'Player-up rotating minimap rotation is missing');
+assert.ok(game.includes('ui.navArrow.style.transform'), 'Destination direction arrow is missing');
+assert.ok(game.includes('ui.navDistance.textContent'), 'Destination distance readout is missing');
+assert.ok(game.includes('function buildStaticWorldCache'), 'Static city render cache is missing');
+assert.ok(game.includes('function drawWorld(now)'), 'Main world renderer is missing');
+assert.ok(game.includes('drawImage(staticWorldCanvas'), 'Cached world rendering is missing');
+assert.ok(game.includes('tutorialComplete'), 'Tutorial completion persistence is missing');
+assert.ok(html.includes('id="tutorialHint"') && html.includes('id="tutorialSkip"'), 'First-run tutorial markup is missing');
+assert.ok(html.includes('id="navArrow"') && html.includes('id="navDistance"'), 'Navigation HUD markup is missing');
+assert.ok(css.includes('.tutorial-hint') && css.includes('.nav-direction'), 'V1.2 navigation/tutorial UI styling is missing');
+console.log('Validation passed: package assets, Bridge integration, renderer, onboarding, telemetry, ads lifecycle, navigation and render cache.');
