@@ -37,11 +37,12 @@ assert.ok(game.includes("game.passengers = game.level === 1 ? 2 : 3"), 'First sh
 assert.ok(game.includes("const trafficCount = game.level === 1 ? 8 : 12"), 'First shift traffic reduction is missing');
 assert.ok(game.includes("const collisionDamage = game.level === 1 ? 6 : 10"), 'First shift collision tuning is missing');
 assert.ok(game.includes("bridge.analytics.send(record.name, record.data)"), 'Playgama custom analytics integration is missing');
-for (const eventName of ['first_move', 'passenger_pickup', 'passenger_delivered', 'shift_started', 'shift_completed', 'shift_failed', 'interstitial_requested', 'interstitial_opened', 'interstitial_failed', 'rewarded_requested', 'rewarded_granted']) {
+for (const eventName of ['first_move', 'passenger_pickup', 'passenger_delivered', 'shift_started', 'shift_completed', 'shift_failed', 'interstitial_requested', 'interstitial_opened', 'interstitial_failed', 'interstitial_closed', 'rewarded_requested', 'rewarded_granted']) {
   assert.ok(game.includes(eventName), 'Missing gameplay analytics event: ' + eventName);
 }
 assert.ok(game.includes('preloadInterstitial'), 'Interstitial preloading is missing');
-assert.ok(game.includes("completeInterstitial('timeout')"), 'Interstitial timeout fallback is missing');
+assert.ok(game.includes("completeInterstitial('timeout')"), 'Interstitial loading timeout fallback is missing');
+assert.ok(game.includes("completeInterstitial('opened_timeout')") && game.includes('}, 120000)'), 'Opened interstitial watchdog is missing');
 assert.ok(game.includes('ctx.rotate(-player.angle)'), 'Player-up rotating minimap rotation is missing');
 assert.ok(game.includes('ui.navArrow.style.transform'), 'Destination direction arrow is missing');
 assert.ok(game.includes('ui.navDistance.textContent'), 'Destination distance readout is missing');

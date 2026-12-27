@@ -280,6 +280,12 @@
           bridge.on(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, function (state) {
             if (state === 'opened') {
               game.adOpenedAt = Date.now();
+              // Loading timeout is short, but an actual ad may remain visible longer.
+              // Give the open ad its own watchdog so it is never dismissed prematurely.
+              if (interstitialWatchdog) clearTimeout(interstitialWatchdog);
+              interstitialWatchdog = setTimeout(function () {
+                completeInterstitial('opened_timeout');
+              }, 120000);
               trackEvent('interstitial_opened', { placement: 'between_shifts' });
             } else if (state === 'closed' || state === 'failed') {
               completeInterstitial(state);
@@ -577,7 +583,12 @@
     }
     const endAt = Date.now();
     const startedAt = game.adOpenedAt || game.adWaitStartedAt || endAt;
-    trackEvent('interstitial_' + status, {
+    const eventName = status === 'failed' ? 'interstitial_failed'
+      : status === 'closed' ? 'interstitial_closed'
+      : status === 'timeout' ? 'interstitial_load_timeout'
+      : status === 'opened_timeout' ? 'interstitial_open_timeout'
+      : 'interstitial_request_error';
+    trackEvent(eventName, {
       placement: 'between_shifts',
       duration_ms: Math.max(0, endAt - startedAt)
     });
