@@ -5,11 +5,19 @@
 (function () {
   'use strict';
 
-  const canvas = document.getElementById('gameCanvas');
+  const GAME_VERSION = '1.3.0';
+  const root = document.getElementById('gameRoot');
+  const canvas = document.createElement('canvas');
+  canvas.id = 'gameCanvas';
+  canvas.width = 1280;
+  canvas.height = 720;
+  canvas.setAttribute('aria-label', 'Game area');
+  root.insertBefore(canvas, root.firstChild);
   const ctx = canvas.getContext('2d', { alpha: false });
   const playerAutoArt = new Image();
   playerAutoArt.src = 'art/auto.svg';
-  const root = document.getElementById('gameRoot');
+  const heroAutoImage = document.querySelector('.hero-auto img');
+  if (heroAutoImage) heroAutoImage.src = heroAutoImage.getAttribute('data-src') || 'art/auto.svg';
   const $ = (id) => document.getElementById(id);
   const ui = {
     hud: $('hud'), level: $('levelValue'), fare: $('fareValue'), coins: $('coinValue'),
@@ -39,6 +47,7 @@
     firstMoveSent: false, shiftResultTracked: false, missionStartDistance: 0,
     tutorialActive: false, tutorialStep: -1,
     rewardPending: false, rewardGranted: false, rewardOriginalFare: 0,
+    rewardKind: 'double_fare', reviveUsed: false, resultSuccess: false,
     lastFrame: 0, cameraX: 0, cameraY: 0, distance: 0
   };
   const save = { bestFare: 0, totalCoins: 0, bestLevel: 1, currentLevel: 1, completedShifts: 0, soundOn: true, tutorialComplete: false };
@@ -50,9 +59,14 @@
   let lastToast = '';
   let resizeWidth = 0;
   let resizeHeight = 0;
-  let interstitialWatchdog = null;
   let staticWorldCanvas = null;
+  let gameReadyScheduled = false;
+  let gameReadySent = false;
   const pendingAnalyticsEvents = [];
+  const performanceWindow = {
+    startedAt: 0, activeMs: 0, frameTimes: [],
+    over50: 0, over100: 0, over250: 0, over500: 0, over1000: 0
+  };
 
   const pickupPoints = [
     { x: 820, y: 260, name: 'Market Gate' },
@@ -96,7 +110,7 @@
   }
   function trackEvent(name, data) {
     const payload = Object.assign({
-      game_version: '1.2.0',
+      game_version: GAME_VERSION,
       level: game.level
     }, data || {});
     const record = { name: name, data: payload };
@@ -113,7 +127,7 @@
     'DRIVE: Hold GO or W / ↑ to move. Use LEFT / RIGHT or A / D to steer.',
     'PICK UP: Follow the gold marker. Get close, then tap PICK UP or press E.',
     'DROP OFF: Follow the gold marker to the destination, then tap DROP OFF or press E.',
-    'NICE RIDE: One more passenger delivery completes your first shift.'
+    'NICE RIDE: Passenger delivered. Your first shift is complete!'
   ];
   function setTutorialStep(step) {
     if (!game.tutorialActive || !ui.tutorialHint || !ui.tutorialText) return;
@@ -220,7 +234,7 @@
   function saveProgress() {
     save.soundOn = soundOn;
     if (!bridgeReady || !bridge || !bridge.storage) return Promise.resolve(false);
-    return bridge.storage.set('auto_rickshaw_city_rush_save', {
+    const record = {
       bestFare: save.bestFare,
       totalCoins: save.totalCoins,
       bestLevel: save.bestLevel,
@@ -228,11 +242,15 @@
       completedShifts: save.completedShifts,
       soundOn: save.soundOn,
       tutorialComplete: save.tutorialComplete
-    }).then(function () { return true; }).catch(function () { return false; });
+    };
+    return bridge.storage.set(['auto_rickshaw_city_rush_save'], [record])
+      .then(function () { return true; })
+      .catch(function () { return false; });
   }
   function loadProgress() {
     if (!bridgeReady || !bridge || !bridge.storage) return Promise.resolve();
-    return bridge.storage.get('auto_rickshaw_city_rush_save').then(function (data) {
+    return bridge.storage.get(['auto_rickshaw_city_rush_save']).then(function (records) {
+      const data = Array.isArray(records) ? records[0] : records;
       if (data && typeof data === 'object') {
         save.bestFare = Number(data.bestFare) || 0;
         save.totalCoins = Number(data.totalCoins) || 0;
@@ -259,11 +277,19 @@
       return Promise.resolve();
     }
     try {
-      if (typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(20);
-      return bridge.initialize().then(function () {
+      if (!window.__playgamaBridgeInitialized) {
+        bridge.gameVersion = GAME_VERSION;
+        window.__playgamaBridgeInitPromise = window.__playgamaBridgeInitPromise || bridge.initialize();
+      }
+      const initializePromise = window.__playgamaBridgeInitPromise || Promise.resolve();
+      if (typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(25);
+      return Promise.resolve(initializePromise).then(function () {
+        window.__playgamaBridgeInitialized = true;
         bridgeReady = true;
         audioAllowed = !bridge.platform || bridge.platform.isAudioEnabled !== false;
-        if (typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(75);
+        const platformLanguage = String((bridge.platform && bridge.platform.language) || 'en').toLowerCase();
+        document.documentElement.lang = platformLanguage.indexOf('en') === 0 ? 'en' : 'en';
+        if (typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(65);
         if (bridge.EVENT_NAME && typeof bridge.on === 'function') {
           bridge.on(bridge.EVENT_NAME.PAUSE_STATE_CHANGED, function (paused) {
             if (paused === true || paused === 'paused') {
@@ -280,12 +306,6 @@
           bridge.on(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, function (state) {
             if (state === 'opened') {
               game.adOpenedAt = Date.now();
-              // Loading timeout is short, but an actual ad may remain visible longer.
-              // Give the open ad its own watchdog so it is never dismissed prematurely.
-              if (interstitialWatchdog) clearTimeout(interstitialWatchdog);
-              interstitialWatchdog = setTimeout(function () {
-                completeInterstitial('opened_timeout');
-              }, 120000);
               trackEvent('interstitial_opened', { placement: 'between_shifts' });
             } else if (state === 'closed' || state === 'failed') {
               completeInterstitial(state);
@@ -293,54 +313,72 @@
           });
           bridge.on(bridge.EVENT_NAME.REWARDED_STATE_CHANGED, function (state) {
             if (!game.rewardPending) return;
+            const placement = game.rewardKind || 'double_fare';
             if (state === 'opened') {
-              trackEvent('rewarded_opened', { placement: 'double_fare' });
+              trackEvent('rewarded_opened', { placement: placement });
               return;
             }
             if (state === 'rewarded' && !game.rewardGranted) {
-              trackEvent('rewarded_granted', { placement: 'double_fare', original_fare: game.rewardOriginalFare });
+              trackEvent('rewarded_granted', {
+                placement: placement,
+                original_fare: game.rewardOriginalFare,
+                bonus_time_seconds: placement === 'revive_retry' ? 45 : 0
+              });
               game.rewardGranted = true;
-              const bonus = game.rewardOriginalFare;
-              game.fare += bonus;
-              ui.resultFare.textContent = money(game.fare);
-              ui.rewardNote.textContent = 'Reward received. Your fare has been doubled!';
-              ui.doubleFare.disabled = true;
-              save.bestFare = Math.max(save.bestFare, game.fare);
-              saveProgress();
-              toast('DOUBLE FARE! +' + money(bonus));
-            } else if (state === 'closed' || state === 'failed') {
-              trackEvent(state === 'failed' ? 'rewarded_failed' : 'rewarded_closed', { placement: 'double_fare', reward_granted: game.rewardGranted });
+              if (placement === 'double_fare') {
+                const bonus = game.rewardOriginalFare;
+                game.fare += bonus;
+                ui.resultFare.textContent = money(game.fare);
+                ui.rewardNote.textContent = 'Reward received. Your fare has been doubled!';
+                ui.doubleFare.disabled = true;
+                save.bestFare = Math.max(save.bestFare, game.fare);
+                saveProgress();
+                toast('DOUBLE FARE! +' + money(bonus));
+              }
+              return;
+            }
+            if (state === 'closed' || state === 'failed') {
+              trackEvent(state === 'failed' ? 'rewarded_failed' : 'rewarded_closed', {
+                placement: placement,
+                reward_granted: game.rewardGranted
+              });
               game.rewardPending = false;
-              if (!game.rewardGranted) ui.rewardNote.textContent = 'No reward this time. Your original fare is safe.';
-              ui.doubleFare.disabled = game.rewardGranted;
+              if (placement === 'revive_retry' && state === 'closed' && game.rewardGranted) {
+                game.reviveUsed = true;
+                game.rewardGranted = false;
+                game.rewardKind = 'double_fare';
+                game.rewardOriginalFare = 0;
+                showScreen(null);
+                toast('RETRY UNLOCKED — AUTO REPAIRED +45 SEC');
+                beginShift({ revived: true });
+              } else if (!game.rewardGranted) {
+                ui.rewardNote.textContent = placement === 'revive_retry'
+                  ? 'No retry reward this time. You can try the shift again.'
+                  : 'No reward this time. Your original fare is safe.';
+                ui.doubleFare.disabled = false;
+              } else {
+                ui.doubleFare.disabled = true;
+              }
             }
           });
         }
         return loadProgress();
       }).then(function () {
-        if (typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(100);
-        trackEvent('game_ready', {
-          platform_id: bridge.platform && bridge.platform.id ? bridge.platform.id : 'unknown'
-        });
-        flushAnalyticsQueue();
-        if (bridge.platform && bridge.PLATFORM_MESSAGE) {
-          return bridge.platform.sendMessage(bridge.PLATFORM_MESSAGE.GAME_READY).catch(function () {});
-        }
+        if (typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(90);
       }).catch(function (error) {
-        console.warn('Playgama Bridge initialization failed; preview mode enabled.', error);
+        console.warn('Playgama Bridge initialization failed.', error);
         bridgeReady = false;
+        throw error;
       });
     } catch (error) {
-      console.warn('Playgama Bridge unavailable; preview mode enabled.', error);
       bridgeReady = false;
-      return Promise.resolve();
+      return Promise.reject(error);
     }
   }
-
   function createTraffic() {
     traffic.length = 0;
     const colors = ['#f2c84f', '#d85f4b', '#5b9ed8', '#e9eee5', '#9b7bca', '#d3a66e'];
-    const trafficCount = game.level === 1 ? 8 : 12;
+    const trafficCount = game.level === 1 ? 5 : 12;
     for (let i = 0; i < trafficCount; i++) {
       const vertical = i % 2 === 0;
       const road = WORLD.roads[(i * 3 + 1) % WORLD.roads.length];
@@ -369,11 +407,13 @@
       });
     }
   }
-  function beginShift() {
+  function beginShift(options) {
+    const revived = Boolean(options && options.revived);
+    if (!revived) game.reviveUsed = false;
     game.level = Math.max(1, save.currentLevel || game.level);
     game.state = 'playing';
-    game.passengers = game.level === 1 ? 2 : 3;
-    game.time = game.level === 1 ? 220 : Math.max(150, 185 - (game.level - 1) * 2);
+    game.passengers = game.level === 1 ? 1 : 3;
+    game.time = (game.level === 1 ? 220 : Math.max(150, 185 - (game.level - 1) * 2)) + (revived ? 45 : 0);
     game.fare = 0;
     game.delivered = 0;
     game.shiftCoins = 0;
@@ -394,11 +434,8 @@
     keys.up = keys.down = keys.left = keys.right = false;
     missions.length = 0;
     if (game.level === 1) {
-      // A short, deterministic first route reduces early navigation friction.
-      missions.push(
-        { pickup: pickupPoints[1], drop: dropPoints[2], baseFare: 138 },
-        { pickup: pickupPoints[0], drop: dropPoints[7], baseFare: 153 }
-      );
+      // One short, predictable L-shaped route gives new players an achievable first win.
+      missions.push({ pickup: pickupPoints[0], drop: dropPoints[4], baseFare: 145 });
     } else {
       for (let i = 0; i < game.passengers; i++) {
         const pickup = pickupPoints[(game.level * 2 + i * 3) % pickupPoints.length];
@@ -427,7 +464,9 @@
       required_deliveries: game.passengers,
       timer_seconds: game.time,
       traffic_count: traffic.length,
-      first_shift: game.level === 1
+      first_shift: game.level === 1,
+      rewarded_retry: revived,
+      bonus_time_seconds: revived ? 45 : 0
     });
     sendPlatformMessage('LEVEL_STARTED', { level: game.level });
     sendPlatformMessage('GAMEPLAY_STARTED', { level: game.level });
@@ -485,6 +524,7 @@
   function pauseGame(fromPlatform) {
     if (game.state !== 'playing') return;
     game.state = 'paused';
+    game.lastFrame = 0;
     keys.up = keys.down = keys.left = keys.right = false;
     showScreen(ui.pauseScreen);
     stopMusic();
@@ -495,6 +535,7 @@
   function resumeGame(fromPlatform) {
     if (game.state !== 'paused') return;
     game.state = 'playing';
+    game.lastFrame = 0;
     showScreen(null);
     playMusic();
     sendPlatformMessage('LEVEL_RESUMED', { level: game.level });
@@ -504,6 +545,7 @@
   function finishShift(success, reason) {
     if (game.state !== 'playing') return;
     game.state = 'result';
+    game.resultSuccess = success;
     keys.up = keys.down = keys.left = keys.right = false;
     stopMusic();
     sendPlatformMessage(success ? 'LEVEL_COMPLETED' : 'LEVEL_FAILED', {
@@ -543,22 +585,33 @@
     ui.resultEyebrow.textContent = success ? 'SHIFT COMPLETE' : 'SHIFT OVER';
     ui.resultTitle.textContent = success ? 'NICE DRIVING!' : 'TOUGH RIDE!';
     ui.resultDescription.textContent = success
-      ? (game.level === 1 ? 'Two passengers delivered. Your first shift is complete!' : 'Three passengers delivered. The city is moving because of you.')
+      ? (game.level === 1 ? 'One passenger delivered. Your first shift is complete. The next shift adds two more rides.' : 'Three passengers delivered. The city is moving because of you.')
       : (reason === 'time' ? 'The meter ran out. Take a breath and try again.' : 'Too many bumps. The next shift is yours to win.');
     ui.resultFare.textContent = money(game.fare);
     ui.resultPassengers.textContent = game.delivered + ' / ' + game.passengers;
     ui.resultCoins.textContent = String(game.shiftCoins);
     ui.resultBest.textContent = money(save.bestFare);
     ui.doubleFare.disabled = true;
-    ui.rewardNote.textContent = 'Optional reward. Your earnings are safe either way.';
     game.rewardPending = false;
     game.rewardGranted = false;
     game.rewardOriginalFare = game.fare;
-    if (bridgeReady && bridge.advertisement && bridge.advertisement.isRewardedSupported) {
+    game.rewardKind = success ? 'double_fare' : 'revive_retry';
+    const rewardedSupported = bridgeReady && bridge.advertisement && bridge.advertisement.isRewardedSupported;
+    if (rewardedSupported && success) {
       ui.doubleFare.hidden = false;
+      ui.doubleFare.textContent = '▶ WATCH AD · DOUBLE FARE';
       ui.doubleFare.disabled = false;
+      ui.rewardNote.textContent = 'Optional reward. Your earnings are safe either way.';
+    } else if (rewardedSupported && !success && !game.reviveUsed) {
+      ui.doubleFare.hidden = false;
+      ui.doubleFare.textContent = '▶ WATCH AD · REPAIR +45 SEC';
+      ui.doubleFare.disabled = false;
+      ui.rewardNote.textContent = 'Optional retry: watch an ad to repair your auto and restart with 45 extra seconds.';
     } else {
       ui.doubleFare.hidden = true;
+      ui.rewardNote.textContent = game.reviveUsed
+        ? 'Your rewarded retry has already been used for this attempt.'
+        : 'No rewarded ad is available right now.';
     }
     ui.next.textContent = success ? 'NEXT SHIFT ↗' : 'TRY AGAIN ↗';
     ui.bestScore.textContent = 'BEST SHIFT: ' + money(save.bestFare);
@@ -577,41 +630,34 @@
   function completeInterstitial(status) {
     if (!game.adWait) return;
     game.adWait = false;
-    if (interstitialWatchdog) {
-      clearTimeout(interstitialWatchdog);
-      interstitialWatchdog = null;
-    }
     const endAt = Date.now();
     const startedAt = game.adOpenedAt || game.adWaitStartedAt || endAt;
-    const eventName = status === 'failed' ? 'interstitial_failed'
-      : status === 'closed' ? 'interstitial_closed'
-      : status === 'timeout' ? 'interstitial_load_timeout'
-      : status === 'opened_timeout' ? 'interstitial_open_timeout'
-      : 'interstitial_request_error';
+    const eventName = status === 'failed' ? 'interstitial_failed' : 'interstitial_closed';
     trackEvent(eventName, {
       placement: 'between_shifts',
       duration_ms: Math.max(0, endAt - startedAt)
     });
     game.adOpenedAt = 0;
     game.adWaitStartedAt = 0;
+    ui.next.disabled = false;
     beginShift();
   }
   function advanceShift() {
-    // finishShift already stores the next level on success, or the same level on failure.
+    if (game.adWait) return;
+    // finishShift stores the next level on success, or the same level on failure.
     game.level = Math.max(1, save.currentLevel || game.level);
     if (bridgeReady && bridge.advertisement && bridge.advertisement.isInterstitialSupported) {
       game.adWait = true;
       game.adWaitStartedAt = Date.now();
+      ui.next.disabled = true;
       trackEvent('interstitial_requested', { placement: 'between_shifts' });
-      if (interstitialWatchdog) clearTimeout(interstitialWatchdog);
-      interstitialWatchdog = setTimeout(function () {
-        completeInterstitial('timeout');
-      }, 18000);
       try {
         bridge.advertisement.showInterstitial('between_shifts');
+        // The Bridge owns ad frequency; an early request is reported as "failed".
+        if (bridge.advertisement.interstitialState === 'failed') completeInterstitial('failed');
         return;
       } catch (error) {
-        completeInterstitial('request_error');
+        completeInterstitial('failed');
         return;
       }
     }
@@ -673,21 +719,29 @@
   }
   function handleRewardedAd() {
     if (!bridgeReady || !bridge.advertisement || !bridge.advertisement.isRewardedSupported || game.rewardPending || game.rewardGranted) return;
+    const placement = game.rewardKind || 'double_fare';
+    if (placement === 'revive_retry' && (game.state !== 'result' || game.reviveUsed)) return;
+    if (placement === 'double_fare' && game.state !== 'result') return;
     game.rewardPending = true;
-    game.rewardOriginalFare = game.fare;
+    game.rewardOriginalFare = placement === 'double_fare' ? game.fare : 0;
     ui.doubleFare.disabled = true;
-    ui.rewardNote.textContent = 'Waiting for the reward ad...';
-    trackEvent('rewarded_requested', { placement: 'double_fare', original_fare: game.rewardOriginalFare });
+    ui.rewardNote.textContent = placement === 'revive_retry'
+      ? 'Waiting for the repair and retry reward...'
+      : 'Waiting for the reward ad...';
+    trackEvent('rewarded_requested', {
+      placement: placement,
+      original_fare: game.rewardOriginalFare,
+      bonus_time_seconds: placement === 'revive_retry' ? 45 : 0
+    });
     try {
-      bridge.advertisement.showRewarded('double_fare');
+      bridge.advertisement.showRewarded(placement);
     } catch (error) {
       game.rewardPending = false;
-      trackEvent('rewarded_request_error', { placement: 'double_fare' });
+      trackEvent('rewarded_request_error', { placement: placement });
       ui.doubleFare.disabled = false;
-      ui.rewardNote.textContent = 'Reward video is unavailable right now.';
+      ui.rewardNote.textContent = 'The reward video is unavailable right now.';
     }
   }
-
   function isOnRoad(x, y) {
     const nearVertical = WORLD.roads.some((road) => Math.abs(x - road) < WORLD.roadWidth / 2 + 8);
     const nearHorizontal = WORLD.roads.some((road) => Math.abs(y - road) < WORLD.roadWidth / 2 + 8);
@@ -1143,15 +1197,79 @@
       drawWorld(now);
     }
   }
+  function percentile(sortedValues, fraction) {
+    if (!sortedValues.length) return 0;
+    const index = Math.min(sortedValues.length - 1, Math.max(0, Math.ceil(fraction * sortedValues.length) - 1));
+    return sortedValues[index];
+  }
+  function recordPerformanceFrame(frameTimeMs) {
+    if (!bridgeReady || !bridge || !bridge.analytics || game.state !== 'playing' || document.hidden) return;
+    if (!Number.isFinite(frameTimeMs) || frameTimeMs <= 0) return;
+    if (!performanceWindow.startedAt) performanceWindow.startedAt = Date.now();
+    performanceWindow.activeMs += frameTimeMs;
+    performanceWindow.frameTimes.push(frameTimeMs);
+    if (frameTimeMs > 50) performanceWindow.over50 += 1;
+    if (frameTimeMs > 100) performanceWindow.over100 += 1;
+    if (frameTimeMs > 250) performanceWindow.over250 += 1;
+    if (frameTimeMs > 500) performanceWindow.over500 += 1;
+    if (frameTimeMs > 1000) performanceWindow.over1000 += 1;
+    if (performanceWindow.activeMs < 30000) return;
+    const frameTimes = performanceWindow.frameTimes.slice().sort(function (a, b) { return a - b; });
+    const fpsValues = frameTimes.map(function (ms) { return 1000 / ms; }).sort(function (a, b) { return a - b; });
+    const activeMs = Math.round(performanceWindow.activeMs);
+    const windowMs = Math.max(activeMs, Date.now() - performanceWindow.startedAt);
+    trackEvent('performance_sample', {
+      target_fps: 60,
+      window_ms: windowMs,
+      active_ms: activeMs,
+      frame_count: frameTimes.length,
+      fps_avg: Number((frameTimes.length * 1000 / Math.max(1, activeMs)).toFixed(2)),
+      fps_p10: Number(percentile(fpsValues, 0.10).toFixed(2)),
+      frame_time_p50_ms: Number(percentile(frameTimes, 0.50).toFixed(2)),
+      frame_time_p95_ms: Number(percentile(frameTimes, 0.95).toFixed(2)),
+      frame_time_p99_ms: Number(percentile(frameTimes, 0.99).toFixed(2)),
+      frame_time_max_ms: Number(frameTimes[frameTimes.length - 1].toFixed(2)),
+      frames_over_50ms: performanceWindow.over50,
+      frames_over_100ms: performanceWindow.over100,
+      frames_over_250ms: performanceWindow.over250,
+      frames_over_500ms: performanceWindow.over500,
+      frames_over_1000ms: performanceWindow.over1000,
+      game_version: GAME_VERSION
+    });
+    performanceWindow.startedAt = 0;
+    performanceWindow.activeMs = 0;
+    performanceWindow.frameTimes.length = 0;
+    performanceWindow.over50 = 0;
+    performanceWindow.over100 = 0;
+    performanceWindow.over250 = 0;
+    performanceWindow.over500 = 0;
+    performanceWindow.over1000 = 0;
+  }
+  function signalGameReady() {
+    if (gameReadySent) return;
+    gameReadySent = true;
+    if (!bridgeReady) return;
+    trackEvent('game_ready', {
+      platform_id: bridge.platform && bridge.platform.id ? bridge.platform.id : 'unknown'
+    });
+    flushAnalyticsQueue();
+    sendPlatformMessage('GAME_READY');
+  }
   function frame(now) {
     if (!game.lastFrame) game.lastFrame = now;
-    const dt = Math.min(.04, (now - game.lastFrame) / 1000);
+    const rawFrameMs = Math.max(0, now - game.lastFrame);
+    const dt = Math.min(.04, rawFrameMs / 1000);
     game.lastFrame = now;
     update(dt);
     render(now);
+    recordPerformanceFrame(rawFrameMs);
+    if (!gameReadyScheduled) {
+      gameReadyScheduled = true;
+      // The next animation frame runs after the first playable frame was painted.
+      requestAnimationFrame(signalGameReady);
+    }
     requestAnimationFrame(frame);
   }
-
   function bindHold(id, key) {
     const button = $(id);
     if (!button) return;
@@ -1235,14 +1353,30 @@
     saveProgress();
   });
 
-  buildStaticWorldCache();
-  setupControls();
-  updateSoundButton();
-  updateHud();
+  function waitForImage(image) {
+    if (!image || image.complete) return Promise.resolve();
+    return new Promise(function (resolve) {
+      image.addEventListener('load', resolve, { once: true });
+      image.addEventListener('error', resolve, { once: true });
+    });
+  }
   platformInit().then(function () {
-    ui.bestScore.textContent = 'BEST SHIFT: ' + money(save.bestFare);
+    return Promise.all([waitForImage(playerAutoArt), waitForImage(heroAutoImage)]);
+  }).then(function () {
+    buildStaticWorldCache();
+    setupControls();
     updateSoundButton();
+    updateHud();
+    ui.bestScore.textContent = 'BEST SHIFT: ' + money(save.bestFare);
     if (game.state === 'menu') playMusic();
+    root.style.visibility = 'visible';
+    if (bridgeReady && bridge && typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(100);
+    requestAnimationFrame(frame);
+  }).catch(function (error) {
+    console.error('Game startup failed.', error);
+    const message = document.createElement('p');
+    message.className = 'boot-error';
+    message.textContent = 'Unable to start the game. Please refresh and try again.';
+    document.body.appendChild(message);
   });
-  requestAnimationFrame(frame);
 })();

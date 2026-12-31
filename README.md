@@ -54,3 +54,10 @@ Run npm run check with Node.js installed. GitHub Actions runs the same checks on
 ## Audio licenses
 
 See [audio/CREDITS.md](audio/CREDITS.md) for individual sources and license notes.
+
+## V1.3.0
+
+- Bridge initialization completes before the game script and first scene load; `game_ready` is sent after the first playable frame.
+- The first shift is one short, guided passenger delivery. Later shifts retain the three-delivery progression.
+- A failed shift can offer one optional rewarded repair-and-retry with 45 extra seconds per attempt.
+- Interstitial timing uses Playgama Bridge defaults, and active-play performance samples are recorded every 30 seconds.

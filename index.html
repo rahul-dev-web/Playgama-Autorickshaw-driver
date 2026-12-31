@@ -9,11 +9,9 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='7' y='23' width='50' height='26' rx='7' fill='%23f2c84b'/%3E%3Cpath d='M18 23V13h28v10' fill='%231c8c58' stroke='%231c8c58' stroke-width='5'/%3E%3Ccircle cx='19' cy='49' r='6' fill='%23131c20'/%3E%3Ccircle cx='46' cy='49' r='6' fill='%23131c20'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="style.css">
   <script src="https://bridge.playgama.com/v2/stable/playgama-bridge.js"></script>
-  <script defer src="game.js"></script>
 </head>
 <body>
   <main id="gameRoot" class="game-root" aria-label="Auto Rickshaw Driver City Rush">
-    <canvas id="gameCanvas" width="1280" height="720" aria-label="Game area"></canvas>
 
     <header class="hud" id="hud" aria-live="polite">
       <div class="hud-brand"><span class="brand-mark">AUTO</span><span class="brand-name">CITY RUSH</span></div>
@@ -47,11 +45,11 @@
     <section id="startScreen" class="screen screen-visible">
       <div class="menu-card">
         <div class="eyebrow">A LITTLE CITY. A BIG DAY.</div>
-        <div class="hero-auto" aria-hidden="true"><img src="art/auto.svg" alt=""></div>
+        <div class="hero-auto" aria-hidden="true"><img data-src="art/auto.svg" alt=""></div>
         <h1>AUTO RICKSHAW<br><em>DRIVER</em></h1>
         <p class="subtitle">CITY RUSH</p>
         <p class="intro-copy">Pick up passengers. Beat the clock. Rule the streets.</p>
-        <div class="menu-stats"><span>3 rides per shift</span><span>One busy city</span><span>Big fares await</span></div>
+        <div class="menu-stats"><span>One easy first ride</span><span>Three rides after that</span><span>Big fares await</span></div>
         <button id="startButton" class="primary-button" type="button">START YOUR SHIFT <span>↗</span></button>
         <p class="control-note">Desktop: WASD / Arrow Keys · Mobile: on-screen controls</p>
         <p id="bestScoreText" class="best-score">BEST SHIFT: ₹0</p>
@@ -104,5 +102,34 @@
 
     <footer class="game-footer"><span>© CITY RUSH</span><span>DRIVE SMART · DRIVE SAFE</span></footer>
   </main>
+  <script>
+    (function () {
+      function loadGameScript() {
+        var script = document.createElement('script');
+        script.src = 'game.js';
+        script.async = false;
+        document.head.appendChild(script);
+      }
+      var bridge = window.bridge || window.playgamaBridge;
+      if (!bridge || typeof bridge.initialize !== 'function') {
+        loadGameScript();
+        return;
+      }
+      bridge.gameVersion = '1.3.0';
+      window.__playgamaBridgeInitPromise = Promise.resolve().then(function () {
+        return bridge.initialize();
+      });
+      window.__playgamaBridgeInitPromise.then(function () {
+        window.__playgamaBridgeInitialized = true;
+        loadGameScript();
+      }).catch(function (error) {
+        console.error('Playgama Bridge initialization failed.', error);
+        var message = document.createElement('p');
+        message.className = 'boot-error';
+        message.textContent = 'Unable to connect to the game platform. Please refresh and try again.';
+        document.body.appendChild(message);
+      });
+    })();
+  </script>
 </body>
 </html>

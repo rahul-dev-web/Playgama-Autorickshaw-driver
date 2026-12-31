@@ -1,11 +1,5 @@
 {
   "game": {
     "adaptToSafeArea": true
-  },
-  "advertisement": {
-    "interstitial": {
-      "initialDelay": 120,
-      "minimumDelayBetweenInterstitial": 120
-    }
   }
 }

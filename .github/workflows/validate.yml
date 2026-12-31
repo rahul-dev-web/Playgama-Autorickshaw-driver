@@ -15,3 +15,14 @@ jobs:
         run: node --check game.js
       - name: Validate Playgama package
         run: node scripts/validate.mjs
+      - name: Build Playgama archive
+        run: |
+          mkdir -p dist
+          zip -r "dist/Auto-Rickshaw-Driver-City-Rush-v1.3.0.zip" index.html game.js style.css playgama-bridge-config.json art audio
+      - name: Upload Playgama archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: Auto-Rickshaw-Driver-City-Rush-v1.3.0
+          path: dist/Auto-Rickshaw-Driver-City-Rush-v1.3.0.zip
+          if-no-files-found: error
+          retention-days: 7
