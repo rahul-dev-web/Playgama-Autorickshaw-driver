@@ -61,3 +61,5 @@ See [audio/CREDITS.md](audio/CREDITS.md) for individual sources and license note
 - The first shift is one short, guided passenger delivery. Later shifts retain the three-delivery progression.
 - A failed shift can offer one optional rewarded repair-and-retry with 45 extra seconds per attempt.
 - Interstitial timing uses Playgama Bridge defaults, and active-play performance samples are recorded every 30 seconds.
+
+- First-shift pickup is close to the spawn point, and touch/keyboard hints now follow the Bridge device type.

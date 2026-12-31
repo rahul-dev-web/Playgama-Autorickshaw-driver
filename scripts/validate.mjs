@@ -39,7 +39,13 @@ assert.ok(game.includes('bridge.gameVersion = GAME_VERSION'), 'Bridge gameVersio
 assert.ok(game.includes('game_version: GAME_VERSION'), 'Custom telemetry version missing');
 assert.ok(game.includes('game.passengers = game.level === 1 ? 1 : 3'), 'First shift must require one passenger');
 assert.ok(game.includes('const trafficCount = game.level === 1 ? 5 : 12'), 'First shift traffic reduction is missing');
-assert.ok(game.includes('missions.push({ pickup: pickupPoints[0], drop: dropPoints[4], baseFare: 145 })'), 'Short first-shift route is missing');
+assert.ok(game.includes('pickup: { x: 930, y: 820, name: \'Market Gate\' }'), 'Short first-shift pickup is missing');
+assert.ok(game.includes('drop: { x: 1220, y: 820, name: \'City Square\' }'), 'Short first-shift destination is missing');
+assert.ok(game.includes("'TAP TO ' + action"), 'Touch action hint is missing');
+assert.ok(game.includes("deviceType === 'mobile' || deviceType === 'tablet'"), 'Bridge device type must select touch controls');
+assert.ok(game.includes("bridge.platform && bridge.platform.language"), 'Bridge platform language must be read');
+assert.ok(game.includes("const supportedLanguages = ['en']"), 'Only declared English localization should be active');
+assert.ok(game.includes('TUTORIAL_STEPS.touch') && game.includes('TUTORIAL_STEPS.desktop'), 'Device-specific tutorial copy is missing');
 assert.ok(game.includes('function recordPerformanceFrame(frameTimeMs)'), 'Performance sampler is missing');
 assert.ok(game.includes("trackEvent('performance_sample'"), 'Performance telemetry event is missing');
 for (const field of ['target_fps','window_ms','active_ms','frame_count','fps_avg','fps_p10','frame_time_p50_ms','frame_time_p95_ms','frame_time_p99_ms','frame_time_max_ms','frames_over_50ms','frames_over_100ms','frames_over_250ms','frames_over_500ms','frames_over_1000ms','game_version']) {
@@ -68,5 +74,7 @@ assert.ok(!Object.hasOwn(config.advertisement || {}, 'minimumDelayBetweenInterst
 assert.ok(!JSON.stringify(config).includes('initialDelay'), 'Legacy custom interstitial initial delay should be removed');
 assert.ok(css.includes('.game-root') && css.includes('visibility: hidden'), 'Game root must remain hidden until Bridge startup completes');
 assert.ok(css.includes('.nav-direction') && css.includes('.tutorial-hint'), 'Navigation/tutorial styling is missing');
+assert.ok(css.includes('html.bridge-touch-device .touch-controls'), 'Bridge touch-device CSS is missing');
+assert.ok(css.includes('html.bridge-desktop-device .touch-controls'), 'Bridge desktop-device CSS is missing');
 
 console.log('Validation passed: Bridge-first boot, versioning, one-ride onboarding, rewarded retry, ad defaults, performance telemetry, storage, minimap, assets and package integrity.');

@@ -54,6 +54,8 @@
   let bridge = null;
   let bridgeReady = false;
   let audioAllowed = true;
+  let touchDevice = false;
+  let activeLanguage = 'en';
   let music = null;
   let soundOn = true;
   let lastToast = '';
@@ -123,18 +125,27 @@
     if (!bridgeReady || !bridge || !bridge.analytics || typeof bridge.analytics.send !== 'function') return;
     while (pendingAnalyticsEvents.length) sendAnalyticsRecord(pendingAnalyticsEvents.shift());
   }
-  const TUTORIAL_STEPS = [
-    'DRIVE: Hold GO or W / ↑ to move. Use LEFT / RIGHT or A / D to steer.',
-    'PICK UP: Follow the gold marker. Get close, then tap PICK UP or press E.',
-    'DROP OFF: Follow the gold marker to the destination, then tap DROP OFF or press E.',
-    'NICE RIDE: Passenger delivered. Your first shift is complete!'
-  ];
+  const TUTORIAL_STEPS = {
+    desktop: [
+      'DRIVE: Hold W / ↑ to move. Use LEFT / RIGHT or A / D to steer.',
+      'PICK UP: Follow the gold marker. Get close, then press E.',
+      'DROP OFF: Follow the gold marker to the destination, then press E.',
+      'NICE RIDE: Passenger delivered. Your first shift is complete!'
+    ],
+    touch: [
+      'DRIVE: Hold GO to move. Use LEFT / RIGHT to steer.',
+      'PICK UP: Follow the gold marker. Get close, then tap PICK UP.',
+      'DROP OFF: Follow the gold marker to the destination, then tap DROP OFF.',
+      'NICE RIDE: Passenger delivered. Your first shift is complete!'
+    ]
+  };
   function setTutorialStep(step) {
     if (!game.tutorialActive || !ui.tutorialHint || !ui.tutorialText) return;
     const nextStep = clamp(Math.floor(step), 0, TUTORIAL_STEPS.length - 1);
     if (game.tutorialStep === nextStep && !ui.tutorialHint.hidden) return;
     game.tutorialStep = nextStep;
-    ui.tutorialText.textContent = TUTORIAL_STEPS[nextStep];
+    const steps = touchDevice ? TUTORIAL_STEPS.touch : TUTORIAL_STEPS.desktop;
+    ui.tutorialText.textContent = steps[nextStep];
     ui.tutorialHint.hidden = false;
     trackEvent('tutorial_step', { step: nextStep + 1 });
   }
@@ -188,7 +199,9 @@
       ui.mission.textContent = game.phase === 'pickup'
         ? 'Find passenger at ' + game.target.name
         : 'Drop passenger at ' + game.target.name;
-      ui.hint.textContent = near ? 'E / ' + action : 'FOLLOW THE MARKER';
+      ui.hint.textContent = near
+        ? (touchDevice ? 'TAP TO ' + action : 'E / ' + action)
+        : 'FOLLOW THE MARKER';
       ui.interact.textContent = game.phase === 'pickup' ? 'PICK UP' : 'DROP OFF';
       ui.interact.classList.toggle('ready', near);
       ui.interact.disabled = !near;
@@ -287,8 +300,14 @@
         window.__playgamaBridgeInitialized = true;
         bridgeReady = true;
         audioAllowed = !bridge.platform || bridge.platform.isAudioEnabled !== false;
-        const platformLanguage = String((bridge.platform && bridge.platform.language) || 'en').toLowerCase();
-        document.documentElement.lang = platformLanguage.indexOf('en') === 0 ? 'en' : 'en';
+        const deviceType = String((bridge.device && bridge.device.type) || 'desktop').toLowerCase();
+        touchDevice = deviceType === 'mobile' || deviceType === 'tablet';
+        document.documentElement.classList.toggle('bridge-touch-device', touchDevice);
+        document.documentElement.classList.toggle('bridge-desktop-device', !touchDevice);
+        const requestedLanguage = String((bridge.platform && bridge.platform.language) || 'en').toLowerCase().split(/[-_]/)[0];
+        const supportedLanguages = ['en'];
+        activeLanguage = supportedLanguages.indexOf(requestedLanguage) >= 0 ? requestedLanguage : 'en';
+        document.documentElement.lang = activeLanguage;
         if (typeof bridge.setGameLoadingProgress === 'function') bridge.setGameLoadingProgress(65);
         if (bridge.EVENT_NAME && typeof bridge.on === 'function') {
           bridge.on(bridge.EVENT_NAME.PAUSE_STATE_CHANGED, function (paused) {
@@ -435,7 +454,11 @@
     missions.length = 0;
     if (game.level === 1) {
       // One short, predictable L-shaped route gives new players an achievable first win.
-      missions.push({ pickup: pickupPoints[0], drop: dropPoints[4], baseFare: 145 });
+      missions.push({
+        pickup: { x: 930, y: 820, name: 'Market Gate' },
+        drop: { x: 1220, y: 820, name: 'City Square' },
+        baseFare: 145
+      });
     } else {
       for (let i = 0; i < game.passengers; i++) {
         const pickup = pickupPoints[(game.level * 2 + i * 3) % pickupPoints.length];
@@ -585,7 +608,9 @@
     ui.resultEyebrow.textContent = success ? 'SHIFT COMPLETE' : 'SHIFT OVER';
     ui.resultTitle.textContent = success ? 'NICE DRIVING!' : 'TOUGH RIDE!';
     ui.resultDescription.textContent = success
-      ? (game.level === 1 ? 'One passenger delivered. Your first shift is complete. The next shift adds two more rides.' : 'Three passengers delivered. The city is moving because of you.')
+      ? (game.level === 1
+        ? 'First shift cleared! Next: three rides, bigger fares and busier roads.'
+        : 'Shift cleared! Your best level is now ' + save.bestLevel + '. The next shift brings bigger fares and tougher traffic.')
       : (reason === 'time' ? 'The meter ran out. Take a breath and try again.' : 'Too many bumps. The next shift is yours to win.');
     ui.resultFare.textContent = money(game.fare);
     ui.resultPassengers.textContent = game.delivered + ' / ' + game.passengers;
@@ -1322,7 +1347,10 @@
         keys.up = keys.down = keys.left = keys.right = false;
         if (game.state === 'playing') pauseGame(true);
         saveProgress();
-      } else if (game.state === 'playing') playMusic();
+      } else if (game.state === 'playing') {
+        game.lastFrame = 0;
+        playMusic();
+      }
     });
   }
 

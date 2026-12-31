@@ -262,3 +262,12 @@ h1 em { color: var(--yellow); font-style: normal; }
   font: 700 14px/1.5 system-ui, sans-serif;
   text-align: center;
 }
+
+
+/* The Bridge device type, not pointer heuristics or viewport width, selects controls. */
+html.bridge-touch-device .touch-controls { display: flex !important; }
+html.bridge-touch-device .control-note { display: none !important; }
+html.bridge-touch-device .game-footer { display: none !important; }
+html.bridge-desktop-device .touch-controls { display: none !important; }
+html.bridge-desktop-device .control-note { display: block !important; }
+html.bridge-desktop-device .game-footer { display: flex !important; }
