@@ -63,3 +63,5 @@ See [audio/CREDITS.md](audio/CREDITS.md) for individual sources and license note
 - Interstitial timing uses Playgama Bridge defaults, and active-play performance samples are recorded every 30 seconds.
 
 - First-shift pickup is close to the spawn point, and touch/keyboard hints now follow the Bridge device type.
+
+- Bridge lifecycle messages use the documented host names; custom analytics avoid duplicating platform ad and ready events.

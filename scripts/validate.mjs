@@ -55,6 +55,11 @@ assert.ok(game.includes("game.rewardKind = success ? 'double_fare' : 'revive_ret
 assert.ok(game.includes('bridge.advertisement.showRewarded(placement)'), 'Optional rewarded retry handler missing');
 assert.ok(game.includes('beginShift({ revived: true })'), 'Rewarded retry continuation missing');
 assert.ok(game.includes('bonus_time_seconds: revived ? 45 : 0'), 'Retry bonus telemetry missing');
+assert.ok(game.includes("GAME_READY: 'game_ready'"), 'Bridge game_ready message mapping missing');
+assert.ok(game.includes("LEVEL_STARTED: 'level_started'"), 'Bridge level lifecycle message mapping missing');
+assert.ok(!game.includes('GAMEPLAY_STARTED') && !game.includes('GAMEPLAY_STOPPED'), 'Unsupported lifecycle message names remain');
+assert.ok(!game.includes("trackEvent('game_ready'") && !game.includes("trackEvent('interstitial_requested'") && !game.includes("trackEvent('rewarded_requested'"), 'Platform system events must not be duplicated in custom analytics');
+assert.ok(game.includes("canvas.addEventListener('contextmenu'"), 'Canvas long-press context menu protection is missing');
 assert.ok(game.includes('ctx.rotate(-player.angle)'), 'Player-up rotating minimap is missing');
 assert.ok(game.includes('ui.navArrow.style.transform'), 'Destination direction arrow is missing');
 assert.ok(game.includes('ui.navDistance.textContent'), 'Destination distance readout is missing');

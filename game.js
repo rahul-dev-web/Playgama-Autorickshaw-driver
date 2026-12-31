@@ -277,10 +277,18 @@
     }).catch(function () {});
   }
   function sendPlatformMessage(name, options) {
-    if (!bridgeReady || !bridge || !bridge.platform || !bridge.PLATFORM_MESSAGE) return;
-    const message = bridge.PLATFORM_MESSAGE[name];
+    if (!bridgeReady || !bridge || !bridge.platform || typeof bridge.platform.sendMessage !== 'function') return;
+    const messages = {
+      GAME_READY: 'game_ready',
+      LEVEL_STARTED: 'level_started',
+      LEVEL_COMPLETED: 'level_completed',
+      LEVEL_FAILED: 'level_failed',
+      LEVEL_PAUSED: 'level_paused',
+      LEVEL_RESUMED: 'level_resumed'
+    };
+    const message = messages[name];
     if (!message) return;
-    bridge.platform.sendMessage(message, options || {}).catch(function () {});
+    Promise.resolve(bridge.platform.sendMessage(message, options || {})).catch(function () {});
   }
   function platformInit() {
     bridge = window.bridge || window.playgamaBridge || null;
@@ -325,7 +333,6 @@
           bridge.on(bridge.EVENT_NAME.INTERSTITIAL_STATE_CHANGED, function (state) {
             if (state === 'opened') {
               game.adOpenedAt = Date.now();
-              trackEvent('interstitial_opened', { placement: 'between_shifts' });
             } else if (state === 'closed' || state === 'failed') {
               completeInterstitial(state);
             }
@@ -334,14 +341,13 @@
             if (!game.rewardPending) return;
             const placement = game.rewardKind || 'double_fare';
             if (state === 'opened') {
-              trackEvent('rewarded_opened', { placement: placement });
               return;
             }
             if (state === 'rewarded' && !game.rewardGranted) {
               trackEvent('rewarded_granted', {
-                placement: placement,
-                original_fare: game.rewardOriginalFare,
-                bonus_time_seconds: placement === 'revive_retry' ? 45 : 0
+                reward_type: placement,
+                bonus_time_seconds: placement === 'revive_retry' ? 45 : 0,
+                level: game.level
               });
               game.rewardGranted = true;
               if (placement === 'double_fare') {
@@ -357,10 +363,6 @@
               return;
             }
             if (state === 'closed' || state === 'failed') {
-              trackEvent(state === 'failed' ? 'rewarded_failed' : 'rewarded_closed', {
-                placement: placement,
-                reward_granted: game.rewardGranted
-              });
               game.rewardPending = false;
               if (placement === 'revive_retry' && state === 'closed' && game.rewardGranted) {
                 game.reviveUsed = true;
@@ -491,8 +493,7 @@
       rewarded_retry: revived,
       bonus_time_seconds: revived ? 45 : 0
     });
-    sendPlatformMessage('LEVEL_STARTED', { level: game.level });
-    sendPlatformMessage('GAMEPLAY_STARTED', { level: game.level });
+    sendPlatformMessage('LEVEL_STARTED', { level: String(game.level) });
     playMusic();
     toast('SHIFT ' + game.level + ' STARTED — FIND YOUR FIRST PASSENGER');
     saveProgress();
@@ -551,8 +552,7 @@
     keys.up = keys.down = keys.left = keys.right = false;
     showScreen(ui.pauseScreen);
     stopMusic();
-    sendPlatformMessage('LEVEL_PAUSED', { level: game.level });
-    sendPlatformMessage('GAMEPLAY_STOPPED', { level: game.level });
+    sendPlatformMessage('LEVEL_PAUSED', { level: String(game.level) });
     if (!fromPlatform) saveProgress();
   }
   function resumeGame(fromPlatform) {
@@ -561,8 +561,7 @@
     game.lastFrame = 0;
     showScreen(null);
     playMusic();
-    sendPlatformMessage('LEVEL_RESUMED', { level: game.level });
-    sendPlatformMessage('GAMEPLAY_STARTED', { level: game.level });
+    sendPlatformMessage('LEVEL_RESUMED', { level: String(game.level) });
     if (!fromPlatform) saveProgress();
   }
   function finishShift(success, reason) {
@@ -571,10 +570,7 @@
     game.resultSuccess = success;
     keys.up = keys.down = keys.left = keys.right = false;
     stopMusic();
-    sendPlatformMessage(success ? 'LEVEL_COMPLETED' : 'LEVEL_FAILED', {
-      level: game.level, score: game.fare, reason: reason || 'complete'
-    });
-    sendPlatformMessage('GAMEPLAY_STOPPED', { level: game.level });
+    sendPlatformMessage(success ? 'LEVEL_COMPLETED' : 'LEVEL_FAILED', { level: String(game.level) });
     if (!game.shiftResultTracked) {
       game.shiftResultTracked = true;
       trackEvent(success ? 'shift_completed' : 'shift_failed', {
@@ -655,13 +651,6 @@
   function completeInterstitial(status) {
     if (!game.adWait) return;
     game.adWait = false;
-    const endAt = Date.now();
-    const startedAt = game.adOpenedAt || game.adWaitStartedAt || endAt;
-    const eventName = status === 'failed' ? 'interstitial_failed' : 'interstitial_closed';
-    trackEvent(eventName, {
-      placement: 'between_shifts',
-      duration_ms: Math.max(0, endAt - startedAt)
-    });
     game.adOpenedAt = 0;
     game.adWaitStartedAt = 0;
     ui.next.disabled = false;
@@ -675,8 +664,7 @@
       game.adWait = true;
       game.adWaitStartedAt = Date.now();
       ui.next.disabled = true;
-      trackEvent('interstitial_requested', { placement: 'between_shifts' });
-      try {
+        try {
         bridge.advertisement.showInterstitial('between_shifts');
         // The Bridge owns ad frequency; an early request is reported as "failed".
         if (bridge.advertisement.interstitialState === 'failed') completeInterstitial('failed');
@@ -753,16 +741,10 @@
     ui.rewardNote.textContent = placement === 'revive_retry'
       ? 'Waiting for the repair and retry reward...'
       : 'Waiting for the reward ad...';
-    trackEvent('rewarded_requested', {
-      placement: placement,
-      original_fare: game.rewardOriginalFare,
-      bonus_time_seconds: placement === 'revive_retry' ? 45 : 0
-    });
     try {
       bridge.advertisement.showRewarded(placement);
     } catch (error) {
       game.rewardPending = false;
-      trackEvent('rewarded_request_error', { placement: placement });
       ui.doubleFare.disabled = false;
       ui.rewardNote.textContent = 'The reward video is unavailable right now.';
     }
@@ -1274,9 +1256,6 @@
     if (gameReadySent) return;
     gameReadySent = true;
     if (!bridgeReady) return;
-    trackEvent('game_ready', {
-      platform_id: bridge.platform && bridge.platform.id ? bridge.platform.id : 'unknown'
-    });
     flushAnalyticsQueue();
     sendPlatformMessage('GAME_READY');
   }
@@ -1309,6 +1288,8 @@
     bindHold('gasButton', 'up');
     bindHold('brakeButton', 'down');
     ui.interact.addEventListener('pointerdown', function (event) { event.preventDefault(); interact(); });
+    canvas.addEventListener('contextmenu', function (event) { event.preventDefault(); });
+    canvas.addEventListener('dragstart', function (event) { event.preventDefault(); });
     document.addEventListener('keydown', function (event) {
       const key = event.key.toLowerCase();
       if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(key)) event.preventDefault();
