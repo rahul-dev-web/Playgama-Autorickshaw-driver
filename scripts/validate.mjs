@@ -24,10 +24,10 @@ const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'playgama-bridge-config.json'), 'utf8'));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-assert.equal(pkg.version, '1.4.2', 'Package version must be 1.4.2');
+assert.equal(pkg.version, '1.4.3', 'Package version must be 1.4.3');
 assert.ok(html.includes('bridge.playgama.com/v2/stable/playgama-bridge.js'), 'Official Playgama Bridge loader missing');
-assert.ok(html.includes("bridge.gameVersion = '1.4.2'"), 'Bridge gameVersion must be set before initialize');
-assert.ok(html.indexOf("bridge.gameVersion = '1.4.2'") < html.indexOf('bridge.initialize()'), 'Bridge version must be set before initialize');
+assert.ok(html.includes("bridge.gameVersion = '1.4.3'"), 'Bridge gameVersion must be set before initialize');
+assert.ok(html.indexOf("bridge.gameVersion = '1.4.3'") < html.indexOf('bridge.initialize()'), 'Bridge version must be set before initialize');
 assert.ok(html.includes('window.__playgamaBridgeInitPromise'), 'Bridge-first startup promise is missing');
 assert.ok(html.includes("script.src = 'game.js'"), 'Game script must load after Bridge initialization');
 assert.ok(!html.includes('defer src="game.js"'), 'Game JS must not load before Bridge initialization');
@@ -64,13 +64,13 @@ assert.ok(game.includes("canvas.addEventListener('contextmenu'"), 'Canvas long-p
 assert.ok(game.includes('ctx.rotate(-player.angle)'), 'Player-up rotating minimap is missing');
 assert.ok(game.includes('function getRoadAnchor(point)'), 'Road-network anchoring is missing');
 assert.ok(game.includes('function buildNavigationRoute(from, to)'), 'Street-grid route calculation is missing');
-assert.ok(game.includes('function drawNavigationRoute(scale)'), 'Minimap GPS route rendering is missing');
+assert.ok(game.includes('function drawNavigationRouteOnScreen(size, x, y, centerX, centerY, scale)'), 'Screen-space minimap GPS route rendering is missing');
 assert.ok(game.includes("ctx.strokeStyle = '#39d9ff'"), 'High-contrast cyan route line is missing');
-assert.ok(game.includes('ctx.lineWidth = 9 / scale;') && game.includes('ctx.lineWidth = 5 / scale;') && game.includes('ctx.lineWidth = 1.5 / scale;'), 'Minimap route strokes must stay consistent in screen space');
+assert.ok(game.includes('ctx.lineWidth = 8;') && game.includes('ctx.lineWidth = 5;') && game.includes('ctx.lineWidth = 1.5;'), 'Minimap route must use explicit screen-space stroke widths');
 assert.ok(game.includes('function drawOffscreenTargetIndicator(size, centerX, centerY, scale)'), 'Off-screen destination direction marker is missing');
 assert.ok(!/fullscreenButton|requestGameFullscreen|toggleGameFullscreen|isGameFullscreen|updateFullscreenButton/.test(game), 'Custom fullscreen control logic must be removed');
-assert.ok(game.includes("const GAME_VERSION = '1.4.2';"), 'Game version must be 1.4.2');
-assert.ok(game.includes('const visibleWorld = size * 5.5'), 'Minimap close-range zoom must keep the first pickup route visible');
+assert.ok(game.includes("const GAME_VERSION = '1.4.3';"), 'Game version must be 1.4.2');
+assert.ok(game.includes('clamp(targetDistance * 2.6, size * 2.6, size * 12)'), 'Dynamic close-range minimap zoom is missing');
 assert.ok(game.includes('ui.navArrow.style.transform'), 'Destination direction arrow is missing');
 assert.ok(game.includes('ui.navDistance.textContent'), 'Destination distance readout is missing');
 assert.ok(game.includes('function buildStaticWorldCache'), 'Static city render cache is missing');
@@ -93,3 +93,5 @@ assert.ok(css.includes('html.bridge-touch-device .touch-controls'), 'Bridge touc
 assert.ok(css.includes('html.bridge-desktop-device .touch-controls'), 'Bridge desktop-device CSS is missing');
 
 console.log('Validation passed: Bridge-first boot, versioning, one-ride onboarding, rewarded retry, ad defaults, performance telemetry, storage, minimap, assets and package integrity.');
+
+assert.ok(game.includes('Repaint the destination above the route'), 'Destination marker must remain legible above the GPS line');
