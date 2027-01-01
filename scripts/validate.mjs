@@ -69,7 +69,7 @@ assert.ok(game.includes("ctx.strokeStyle = '#39d9ff'"), 'High-contrast cyan rout
 assert.ok(game.includes('ctx.lineWidth = 8;') && game.includes('ctx.lineWidth = 5;') && game.includes('ctx.lineWidth = 1.5;'), 'Minimap route must use explicit screen-space stroke widths');
 assert.ok(game.includes('function drawOffscreenTargetIndicator(size, centerX, centerY, scale)'), 'Off-screen destination direction marker is missing');
 assert.ok(!/fullscreenButton|requestGameFullscreen|toggleGameFullscreen|isGameFullscreen|updateFullscreenButton/.test(game), 'Custom fullscreen control logic must be removed');
-assert.ok(game.includes("const GAME_VERSION = '1.4.3';"), 'Game version must be 1.4.2');
+assert.ok(game.includes("const GAME_VERSION = '1.4.3';"), 'Game version must be 1.4.3');
 assert.ok(game.includes('clamp(targetDistance * 2.6, size * 2.6, size * 12)'), 'Dynamic close-range minimap zoom is missing');
 assert.ok(game.includes('ui.navArrow.style.transform'), 'Destination direction arrow is missing');
 assert.ok(game.includes('ui.navDistance.textContent'), 'Destination distance readout is missing');
