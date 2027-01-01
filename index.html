@@ -21,7 +21,6 @@
       <div class="hud-stat timer-stat"><small>TIME</small><strong id="timeValue">02:00</strong></div>
       <button id="pauseButton" class="icon-button" type="button" aria-label="Pause game" title="Pause">Ⅱ</button>
       <button id="soundButton" class="icon-button" type="button" aria-label="Toggle sound" title="Sound">♫</button>
-      <button id="fullscreenButton" class="icon-button fullscreen-button" type="button" aria-label="Enter fullscreen" title="Fullscreen">⛶</button>
     </header>
 
     <section id="missionBanner" class="mission-banner" aria-live="polite">
@@ -115,7 +114,7 @@
         loadGameScript();
         return;
       }
-      bridge.gameVersion = '1.4.1';
+      bridge.gameVersion = '1.4.2';
       window.__playgamaBridgeInitPromise = Promise.resolve().then(function () {
         return bridge.initialize();
       });
