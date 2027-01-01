@@ -78,3 +78,9 @@ See [audio/CREDITS.md](audio/CREDITS.md) for individual sources and license note
 
 - Zoomed the minimap to keep the first pickup and nearby route leg readable at spawn.
 - Route outline, cyan core and highlight now use screen-space stroke widths so they remain consistent across viewport sizes and minimap zoom levels.
+
+
+## V1.4.2 — Platform Fullscreen Compatibility
+
+- Removed the in-game fullscreen button and its custom fullscreen API handlers. Fullscreen is controlled by the Playgama platform UI.
+- Starting a shift no longer requests fullscreen directly; keyboard, touch controls, minimap routing and gameplay flow remain unchanged.
