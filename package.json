@@ -1,6 +1,6 @@
 {
   "name": "auto-rickshaw-driver-city-rush",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "private": true,
   "description": "HTML5 Canvas auto-rickshaw driving game for Playgama",
   "scripts": {
