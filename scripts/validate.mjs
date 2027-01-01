@@ -24,14 +24,15 @@ const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'playgama-bridge-config.json'), 'utf8'));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-assert.equal(pkg.version, '1.4.0', 'Package version must be 1.4.0');
+assert.equal(pkg.version, '1.4.2', 'Package version must be 1.4.2');
 assert.ok(html.includes('bridge.playgama.com/v2/stable/playgama-bridge.js'), 'Official Playgama Bridge loader missing');
-assert.ok(html.includes("bridge.gameVersion = '1.4.0'"), 'Bridge gameVersion must be set before initialize');
-assert.ok(html.indexOf("bridge.gameVersion = '1.4.0'") < html.indexOf('bridge.initialize()'), 'Bridge version must be set before initialize');
+assert.ok(html.includes("bridge.gameVersion = '1.4.2'"), 'Bridge gameVersion must be set before initialize');
+assert.ok(html.indexOf("bridge.gameVersion = '1.4.2'") < html.indexOf('bridge.initialize()'), 'Bridge version must be set before initialize');
 assert.ok(html.includes('window.__playgamaBridgeInitPromise'), 'Bridge-first startup promise is missing');
 assert.ok(html.includes("script.src = 'game.js'"), 'Game script must load after Bridge initialization');
 assert.ok(!html.includes('defer src="game.js"'), 'Game JS must not load before Bridge initialization');
 assert.ok(!html.includes('<canvas id="gameCanvas"'), 'Canvas must be created after Bridge initialization');
+assert.ok(!html.includes('fullscreenButton'), 'Use the platform fullscreen control, not an in-game button');
 assert.ok(html.includes('data-src="art/auto.svg"'), 'Hero art must be deferred until after Bridge initialization');
 assert.ok(html.includes('One easy first ride') && html.includes('Three rides after that'), 'First-shift onboarding copy is missing');
 
@@ -65,8 +66,11 @@ assert.ok(game.includes('function getRoadAnchor(point)'), 'Road-network anchorin
 assert.ok(game.includes('function buildNavigationRoute(from, to)'), 'Street-grid route calculation is missing');
 assert.ok(game.includes('function drawNavigationRoute(scale)'), 'Minimap GPS route rendering is missing');
 assert.ok(game.includes("ctx.strokeStyle = '#39d9ff'"), 'High-contrast cyan route line is missing');
-assert.ok(game.includes('ctx.lineWidth = 84;') && game.includes('ctx.lineWidth = 44;') && game.includes('ctx.lineWidth = 12;'), 'Minimap route strokes must stay in world-space scale');
+assert.ok(game.includes('ctx.lineWidth = 9 / scale;') && game.includes('ctx.lineWidth = 5 / scale;') && game.includes('ctx.lineWidth = 1.5 / scale;'), 'Minimap route strokes must stay consistent in screen space');
 assert.ok(game.includes('function drawOffscreenTargetIndicator(size, centerX, centerY, scale)'), 'Off-screen destination direction marker is missing');
+assert.ok(!/fullscreenButton|requestGameFullscreen|toggleGameFullscreen|isGameFullscreen|updateFullscreenButton/.test(game), 'Custom fullscreen control logic must be removed');
+assert.ok(game.includes("const GAME_VERSION = '1.4.2';"), 'Game version must be 1.4.2');
+assert.ok(game.includes('const visibleWorld = size * 5.5'), 'Minimap close-range zoom must keep the first pickup route visible');
 assert.ok(game.includes('ui.navArrow.style.transform'), 'Destination direction arrow is missing');
 assert.ok(game.includes('ui.navDistance.textContent'), 'Destination distance readout is missing');
 assert.ok(game.includes('function buildStaticWorldCache'), 'Static city render cache is missing');
