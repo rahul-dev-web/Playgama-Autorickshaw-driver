@@ -1171,13 +1171,13 @@
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(4, 18, 28, .96)';
-    ctx.lineWidth = 92 / scale;
+    ctx.lineWidth = 84;
     ctx.stroke();
     ctx.strokeStyle = '#39d9ff';
-    ctx.lineWidth = 48 / scale;
+    ctx.lineWidth = 44;
     ctx.stroke();
     ctx.strokeStyle = 'rgba(222, 250, 255, .94)';
-    ctx.lineWidth = 11 / scale;
+    ctx.lineWidth = 12;
     ctx.stroke();
     ctx.restore();
   }

@@ -65,6 +65,7 @@ assert.ok(game.includes('function getRoadAnchor(point)'), 'Road-network anchorin
 assert.ok(game.includes('function buildNavigationRoute(from, to)'), 'Street-grid route calculation is missing');
 assert.ok(game.includes('function drawNavigationRoute(scale)'), 'Minimap GPS route rendering is missing');
 assert.ok(game.includes("ctx.strokeStyle = '#39d9ff'"), 'High-contrast cyan route line is missing');
+assert.ok(game.includes('ctx.lineWidth = 84;') && game.includes('ctx.lineWidth = 44;') && game.includes('ctx.lineWidth = 12;'), 'Minimap route strokes must stay in world-space scale');
 assert.ok(game.includes('function drawOffscreenTargetIndicator(size, centerX, centerY, scale)'), 'Off-screen destination direction marker is missing');
 assert.ok(game.includes('ui.navArrow.style.transform'), 'Destination direction arrow is missing');
 assert.ok(game.includes('ui.navDistance.textContent'), 'Destination distance readout is missing');
