@@ -7,7 +7,7 @@ A lightweight, top-down HTML5 arcade driving game. Pick up passengers, navigate 
 - **Desktop:** W / ↑ accelerate, S / ↓ brake or reverse, A / ← steer left, D / → steer right, E / Enter interact, H horn, C toggle cruise control, P pause.
 - **Mobile:** rotate to landscape; use the on-screen steer, GO, BRAKE and PICK UP / DROP OFF controls.
 - **Navigation:** the player-up minimap keeps your marker pointing forward while nearby streets rotate with your heading. A live direction arrow and distance readout guide each pickup and drop-off.
-- Complete two guided rides in the first shift, then three passenger rides per shift. Earn fares, collect coins and keep your auto healthy.
+- Complete one short first passenger ride, then three passenger rides per shift. Earn fares, collect coins and keep your auto healthy.
 
 ## Run locally
 
@@ -84,3 +84,10 @@ See [audio/CREDITS.md](audio/CREDITS.md) for individual sources and license note
 
 - Removed the in-game fullscreen button and its custom fullscreen API handlers. Fullscreen is controlled by the Playgama platform UI.
 - Starting a shift no longer requests fullscreen directly; keyboard, touch controls, minimap routing and gameplay flow remain unchanged.
+
+
+## V1.4.3 — GPS Route Visibility
+
+- Draws the road-network GPS route in minimap screen space so the line remains visible above the map at every zoom level.
+- Uses dynamic close-range zoom to make the first pickup route easier to read, while zooming out smoothly for farther destinations.
+- Redraws the destination marker above the route so the endpoint stays distinct.
