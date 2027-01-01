@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const GAME_VERSION = '1.4.2';
+  const GAME_VERSION = '1.4.3';
   const root = document.getElementById('gameRoot');
   const canvas = document.createElement('canvas');
   canvas.id = 'gameCanvas';
@@ -1118,27 +1118,65 @@
     appendRoutePoint(route, to);
     return route;
   }
-  function drawNavigationRoute(scale) {
-    if (!game.target || game.state !== 'playing') return;
+  function drawNavigationRouteOnScreen(size, x, y, centerX, centerY, scale) {
+    if (!game.target) return;
     const route = buildNavigationRoute(player, game.target);
     if (route.length < 2) return;
+
+    const cos = Math.cos(player.angle);
+    const sin = Math.sin(player.angle);
+    function project(point) {
+      const dx = point.x - player.x;
+      const dy = point.y - player.y;
+      return {
+        x: centerX + (dx * cos + dy * sin) * scale,
+        y: centerY + (-dx * sin + dy * cos) * scale
+      };
+    }
+
+    // Draw in minimap screen space after the world transform. This keeps the GPS
+    // line visible and its stroke width stable at every zoom and device size.
     ctx.save();
     ctx.beginPath();
-    ctx.moveTo(route[0].x, route[0].y);
-    for (let i = 1; i < route.length; i++) ctx.lineTo(route[i].x, route[i].y);
+    ctx.rect(x, y, size, size);
+    ctx.clip();
+    ctx.beginPath();
+    const first = project(route[0]);
+    ctx.moveTo(first.x, first.y);
+    for (let i = 1; i < route.length; i++) {
+      const point = project(route[i]);
+      ctx.lineTo(point.x, point.y);
+    }
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    // Keep the GPS route crisp at every minimap zoom level.
     ctx.strokeStyle = 'rgba(4, 18, 28, .98)';
-    ctx.lineWidth = 9 / scale;
+    ctx.lineWidth = 8;
     ctx.stroke();
     ctx.strokeStyle = '#39d9ff';
-    ctx.lineWidth = 5 / scale;
+    ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(222, 250, 255, .98)';
-    ctx.lineWidth = 1.5 / scale;
+    ctx.strokeStyle = 'rgba(235, 252, 255, .98)';
+    ctx.lineWidth = 1.5;
     ctx.stroke();
     ctx.restore();
+
+    // Repaint the destination above the route so its endpoint remains obvious.
+    const target = project(game.target);
+    if (target.x >= x && target.x <= x + size && target.y >= y && target.y <= y + size) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(248, 208, 90, .28)';
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, 12, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#f7d05b';
+      ctx.strokeStyle = '#fff0a9';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
   }
   function drawOffscreenTargetIndicator(size, centerX, centerY, scale) {
     if (!game.target) return;
@@ -1183,7 +1221,11 @@
     const size = Math.min(118, Math.max(84, window.innerWidth * 0.105));
     const x = window.innerWidth - size - 18;
     const y = 94;
-    const visibleWorld = size * 5.5; // Keep the first pickup route visible at close range.
+    const targetDistance = game.target ? distance(player, game.target) : size * 5.5;
+    // Keep nearby routes large enough to read; zoom out smoothly for farther goals.
+    const visibleWorld = game.target
+      ? clamp(targetDistance * 2.6, size * 2.6, size * 12)
+      : size * 5.5;
     const scale = size / visibleWorld;
     const centerX = x + size / 2;
     const centerY = y + size / 2;
@@ -1210,9 +1252,6 @@
     if (staticWorldCanvas) ctx.drawImage(staticWorldCanvas, 0, 0, WORLD.width, WORLD.height);
     else drawRoads();
 
-    // GTA-style GPS line, drawn along the road network and clipped to the minimap.
-    drawNavigationRoute(scale);
-
     ctx.fillStyle = '#d5a36b';
     traffic.forEach(function (car) {
       ctx.beginPath();
@@ -1220,20 +1259,10 @@
       ctx.fill();
     });
 
-    if (game.target) {
-      ctx.fillStyle = 'rgba(248,208,90,.24)';
-      ctx.beginPath();
-      ctx.arc(game.target.x, game.target.y, 43, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#f7d05b';
-      ctx.beginPath();
-      ctx.arc(game.target.x, game.target.y, 22, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#fff0a9';
-      ctx.lineWidth = 7;
-      ctx.stroke();
-    }
     ctx.restore();
+
+    // GTA-style GPS route in screen space so it remains readable above the map.
+    drawNavigationRouteOnScreen(size, x, y, centerX, centerY, scale);
 
     // Point toward a destination beyond the minimap's visible area.
     drawOffscreenTargetIndicator(size, centerX, centerY, scale);
