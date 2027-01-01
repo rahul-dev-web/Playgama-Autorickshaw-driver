@@ -24,10 +24,10 @@ const css = fs.readFileSync(path.join(root, 'style.css'), 'utf8');
 const config = JSON.parse(fs.readFileSync(path.join(root, 'playgama-bridge-config.json'), 'utf8'));
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
-assert.equal(pkg.version, '1.3.0', 'Package version must be 1.3.0');
+assert.equal(pkg.version, '1.4.0', 'Package version must be 1.4.0');
 assert.ok(html.includes('bridge.playgama.com/v2/stable/playgama-bridge.js'), 'Official Playgama Bridge loader missing');
-assert.ok(html.includes("bridge.gameVersion = '1.3.0'"), 'Bridge gameVersion must be set before initialize');
-assert.ok(html.indexOf("bridge.gameVersion = '1.3.0'") < html.indexOf('bridge.initialize()'), 'Bridge version must be set before initialize');
+assert.ok(html.includes("bridge.gameVersion = '1.4.0'"), 'Bridge gameVersion must be set before initialize');
+assert.ok(html.indexOf("bridge.gameVersion = '1.4.0'") < html.indexOf('bridge.initialize()'), 'Bridge version must be set before initialize');
 assert.ok(html.includes('window.__playgamaBridgeInitPromise'), 'Bridge-first startup promise is missing');
 assert.ok(html.includes("script.src = 'game.js'"), 'Game script must load after Bridge initialization');
 assert.ok(!html.includes('defer src="game.js"'), 'Game JS must not load before Bridge initialization');
@@ -61,6 +61,11 @@ assert.ok(!game.includes('GAMEPLAY_STARTED') && !game.includes('GAMEPLAY_STOPPED
 assert.ok(!game.includes("trackEvent('game_ready'") && !game.includes("trackEvent('interstitial_requested'") && !game.includes("trackEvent('rewarded_requested'"), 'Platform system events must not be duplicated in custom analytics');
 assert.ok(game.includes("canvas.addEventListener('contextmenu'"), 'Canvas long-press context menu protection is missing');
 assert.ok(game.includes('ctx.rotate(-player.angle)'), 'Player-up rotating minimap is missing');
+assert.ok(game.includes('function getRoadAnchor(point)'), 'Road-network anchoring is missing');
+assert.ok(game.includes('function buildNavigationRoute(from, to)'), 'Street-grid route calculation is missing');
+assert.ok(game.includes('function drawNavigationRoute(scale)'), 'Minimap GPS route rendering is missing');
+assert.ok(game.includes("ctx.strokeStyle = '#39d9ff'"), 'High-contrast cyan route line is missing');
+assert.ok(game.includes('function drawOffscreenTargetIndicator(size, centerX, centerY, scale)'), 'Off-screen destination direction marker is missing');
 assert.ok(game.includes('ui.navArrow.style.transform'), 'Destination direction arrow is missing');
 assert.ok(game.includes('ui.navDistance.textContent'), 'Destination distance readout is missing');
 assert.ok(game.includes('function buildStaticWorldCache'), 'Static city render cache is missing');

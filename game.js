@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const GAME_VERSION = '1.3.0';
+  const GAME_VERSION = '1.4.0';
   const root = document.getElementById('gameRoot');
   const canvas = document.createElement('canvas');
   canvas.id = 'gameCanvas';
@@ -1085,6 +1085,141 @@
     ctx.fillStyle = '#ec5144'; ctx.fillRect(-10, 24, 6, 3); ctx.fillRect(4, 24, 6, 3);
     ctx.restore();
   }
+  function getRoadAnchor(point) {
+    let best = null;
+    let bestDistance = Infinity;
+    WORLD.roads.forEach(function (road) {
+      const verticalDistance = Math.abs(point.x - road);
+      if (verticalDistance < bestDistance) {
+        bestDistance = verticalDistance;
+        best = { x: road, y: clamp(point.y, 0, WORLD.height), axis: 'vertical' };
+      }
+      const horizontalDistance = Math.abs(point.y - road);
+      if (horizontalDistance < bestDistance) {
+        bestDistance = horizontalDistance;
+        best = { x: clamp(point.x, 0, WORLD.width), y: road, axis: 'horizontal' };
+      }
+    });
+    return best;
+  }
+  function appendRoutePoint(points, point) {
+    const previous = points[points.length - 1];
+    if (!previous || Math.abs(previous.x - point.x) > 0.5 || Math.abs(previous.y - point.y) > 0.5) {
+      points.push({ x: point.x, y: point.y });
+    }
+  }
+  // Build a shortest path on the orthogonal city street grid, not through buildings.
+  function buildNavigationRoute(from, to) {
+    if (!from || !to) return [];
+    const start = getRoadAnchor(from);
+    const finish = getRoadAnchor(to);
+    if (!start || !finish) return [];
+    const streetPath = [];
+    if (start.axis === 'horizontal' && finish.axis === 'horizontal') {
+      if (Math.abs(start.y - finish.y) < 0.5) {
+        appendRoutePoint(streetPath, start);
+        appendRoutePoint(streetPath, finish);
+      } else {
+        const connectorX = WORLD.roads.reduce(function (best, road) {
+          const cost = Math.abs(start.x - road) + Math.abs(finish.x - road);
+          return !best || cost < best.cost ? { x: road, cost: cost } : best;
+        }, null).x;
+        appendRoutePoint(streetPath, start);
+        appendRoutePoint(streetPath, { x: connectorX, y: start.y });
+        appendRoutePoint(streetPath, { x: connectorX, y: finish.y });
+        appendRoutePoint(streetPath, finish);
+      }
+    } else if (start.axis === 'vertical' && finish.axis === 'vertical') {
+      if (Math.abs(start.x - finish.x) < 0.5) {
+        appendRoutePoint(streetPath, start);
+        appendRoutePoint(streetPath, finish);
+      } else {
+        const connectorY = WORLD.roads.reduce(function (best, road) {
+          const cost = Math.abs(start.y - road) + Math.abs(finish.y - road);
+          return !best || cost < best.cost ? { y: road, cost: cost } : best;
+        }, null).y;
+        appendRoutePoint(streetPath, start);
+        appendRoutePoint(streetPath, { x: start.x, y: connectorY });
+        appendRoutePoint(streetPath, { x: finish.x, y: connectorY });
+        appendRoutePoint(streetPath, finish);
+      }
+    } else if (start.axis === 'horizontal') {
+      appendRoutePoint(streetPath, start);
+      appendRoutePoint(streetPath, { x: finish.x, y: start.y });
+      appendRoutePoint(streetPath, finish);
+    } else {
+      appendRoutePoint(streetPath, start);
+      appendRoutePoint(streetPath, { x: start.x, y: finish.y });
+      appendRoutePoint(streetPath, finish);
+    }
+    const route = [];
+    appendRoutePoint(route, from);
+    appendRoutePoint(route, start);
+    streetPath.forEach(function (point) { appendRoutePoint(route, point); });
+    appendRoutePoint(route, finish);
+    appendRoutePoint(route, to);
+    return route;
+  }
+  function drawNavigationRoute(scale) {
+    if (!game.target || game.state !== 'playing') return;
+    const route = buildNavigationRoute(player, game.target);
+    if (route.length < 2) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(route[0].x, route[0].y);
+    for (let i = 1; i < route.length; i++) ctx.lineTo(route[i].x, route[i].y);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(4, 18, 28, .96)';
+    ctx.lineWidth = 92 / scale;
+    ctx.stroke();
+    ctx.strokeStyle = '#39d9ff';
+    ctx.lineWidth = 48 / scale;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(222, 250, 255, .94)';
+    ctx.lineWidth = 11 / scale;
+    ctx.stroke();
+    ctx.restore();
+  }
+  function drawOffscreenTargetIndicator(size, centerX, centerY, scale) {
+    if (!game.target) return;
+    const dx = game.target.x - player.x;
+    const dy = game.target.y - player.y;
+    const cos = Math.cos(player.angle);
+    const sin = Math.sin(player.angle);
+    const rotatedX = dx * cos + dy * sin;
+    const rotatedY = -dx * sin + dy * cos;
+    const screenX = rotatedX * scale;
+    const screenY = rotatedY * scale;
+    const half = size / 2 - 10;
+    if (Math.abs(screenX) <= half && Math.abs(screenY) <= half) return;
+    const limitX = Math.abs(screenX) > 0.001 ? half / Math.abs(screenX) : Infinity;
+    const limitY = Math.abs(screenY) > 0.001 ? half / Math.abs(screenY) : Infinity;
+    const edgeScale = Math.min(limitX, limitY);
+    const edgeX = centerX + screenX * edgeScale;
+    const edgeY = centerY + screenY * edgeScale;
+    const angle = Math.atan2(screenY, screenX);
+    ctx.save();
+    ctx.translate(edgeX, edgeY);
+    ctx.rotate(angle);
+    ctx.fillStyle = 'rgba(4, 18, 28, .96)';
+    ctx.beginPath();
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#39d9ff';
+    ctx.strokeStyle = '#e7fbff';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(9, 0);
+    ctx.lineTo(-6, -5.5);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-6, 5.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function drawMiniMap() {
     const size = Math.min(118, Math.max(84, window.innerWidth * 0.105));
     const x = window.innerWidth - size - 18;
@@ -1116,6 +1251,9 @@
     if (staticWorldCanvas) ctx.drawImage(staticWorldCanvas, 0, 0, WORLD.width, WORLD.height);
     else drawRoads();
 
+    // GTA-style GPS line, drawn along the road network and clipped to the minimap.
+    drawNavigationRoute(scale);
+
     ctx.fillStyle = '#d5a36b';
     traffic.forEach(function (car) {
       ctx.beginPath();
@@ -1137,6 +1275,9 @@
       ctx.stroke();
     }
     ctx.restore();
+
+    // Point toward a destination beyond the minimap's visible area.
+    drawOffscreenTargetIndicator(size, centerX, centerY, scale);
 
     ctx.save();
     ctx.translate(centerX, centerY);

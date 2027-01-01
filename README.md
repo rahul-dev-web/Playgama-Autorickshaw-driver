@@ -65,3 +65,10 @@ See [audio/CREDITS.md](audio/CREDITS.md) for individual sources and license note
 - First-shift pickup is close to the spawn point, and touch/keyboard hints now follow the Bridge device type.
 
 - Bridge lifecycle messages use the documented host names; custom analytics avoid duplicating platform ad and ready events.
+
+
+## V1.4.0 — GPS Minimap Route
+
+- Added a GTA-style cyan GPS route line from the auto to the active passenger or destination.
+- The route follows the orthogonal city street grid, uses rounded high-contrast strokes, and stays clipped inside the rotating minimap.
+- Added a destination-edge pointer when the active goal is outside the minimap viewport.
