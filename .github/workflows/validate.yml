@@ -18,11 +18,11 @@ jobs:
       - name: Build Playgama archive
         run: |
           mkdir -p dist
-          zip -r "dist/Auto-Rickshaw-Driver-City-Rush-v1.4.2.zip" index.html game.js style.css playgama-bridge-config.json art audio
+          zip -r "dist/Auto-Rickshaw-Driver-City-Rush-v1.4.3.zip" index.html game.js style.css playgama-bridge-config.json art audio
       - name: Upload Playgama archive
         uses: actions/upload-artifact@v4
         with:
-          name: Auto-Rickshaw-Driver-City-Rush-v1.4.2
-          path: dist/Auto-Rickshaw-Driver-City-Rush-v1.4.2.zip
+          name: Auto-Rickshaw-Driver-City-Rush-v1.4.3
+          path: dist/Auto-Rickshaw-Driver-City-Rush-v1.4.3.zip
           if-no-files-found: error
           retention-days: 7
