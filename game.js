@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const GAME_VERSION = '1.4.0';
+  const GAME_VERSION = '1.4.1';
   const root = document.getElementById('gameRoot');
   const canvas = document.createElement('canvas');
   canvas.id = 'gameCanvas';
@@ -1170,14 +1170,15 @@
     for (let i = 1; i < route.length; i++) ctx.lineTo(route[i].x, route[i].y);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(4, 18, 28, .96)';
-    ctx.lineWidth = 84;
+    // Keep the GPS route crisp at every minimap zoom level.
+    ctx.strokeStyle = 'rgba(4, 18, 28, .98)';
+    ctx.lineWidth = 9 / scale;
     ctx.stroke();
     ctx.strokeStyle = '#39d9ff';
-    ctx.lineWidth = 44;
+    ctx.lineWidth = 5 / scale;
     ctx.stroke();
-    ctx.strokeStyle = 'rgba(222, 250, 255, .94)';
-    ctx.lineWidth = 12;
+    ctx.strokeStyle = 'rgba(222, 250, 255, .98)';
+    ctx.lineWidth = 1.5 / scale;
     ctx.stroke();
     ctx.restore();
   }
@@ -1224,7 +1225,7 @@
     const size = Math.min(118, Math.max(84, window.innerWidth * 0.105));
     const x = window.innerWidth - size - 18;
     const y = 94;
-    const visibleWorld = 1200;
+    const visibleWorld = size * 5.5; // Keep the first pickup route visible at close range.
     const scale = size / visibleWorld;
     const centerX = x + size / 2;
     const centerY = y + size / 2;
